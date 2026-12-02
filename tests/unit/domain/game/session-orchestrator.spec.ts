@@ -161,4 +161,72 @@ describe('GameSessionOrchestrator', () => {
     expect(provider.stop).toHaveBeenCalledTimes(1)
     expect(emitted).toEqual([])
   })
+
+  it('replayClip plays the same offset again and emits ClipReplayed', async () => {
+    const provider = fakeMusicProvider()
+    const emitted: GameEventInput[] = []
+    const scheduler = fakeScheduler()
+    const orchestrator = new GameSessionOrchestrator({
+      provider,
+      emit: (input) => emitted.push(input),
+      ...scheduler,
+    })
+
+    await orchestrator.replayClip(3, track('a'), 12_000, 8_000)
+
+    expect(provider.playClip).toHaveBeenCalledWith({
+      track: track('a'),
+      startMs: 12_000,
+      durationMs: 8_000,
+    })
+    expect(emitted).toEqual([
+      {
+        type: 'ClipReplayed',
+        payload: { round: 3, startMs: 12_000, durationMs: 8_000, mode: 'same' },
+      },
+    ])
+    scheduler.fire(1)
+    expect(emitted).toContainEqual({ type: 'SongPlaybackStopped', payload: { round: 3 } })
+  })
+
+  it('playOtherSegment picks a new offset away from the previous one', async () => {
+    const provider = fakeMusicProvider()
+    const emitted: GameEventInput[] = []
+    const orchestrator = new GameSessionOrchestrator({
+      provider,
+      emit: (input) => emitted.push(input),
+      rng: () => 0,
+      ...fakeScheduler(),
+    })
+
+    // previous offset 0 -> window [0, 8s) is skipped, rng 0 lands right after it
+    await orchestrator.playOtherSegment(1, track('a', 180_000), 0, 8_000)
+
+    expect(provider.playClip).toHaveBeenCalledWith(expect.objectContaining({ startMs: 8_000 }))
+    expect(emitted).toEqual([
+      {
+        type: 'ClipReplayed',
+        payload: { round: 1, startMs: 8_000, durationMs: 8_000, mode: 'new-segment' },
+      },
+    ])
+  })
+
+  it('does not emit a second stop when stopCurrentClip follows an auto-stop', async () => {
+    const provider = fakeMusicProvider()
+    const emitted: GameEventInput[] = []
+    const scheduler = fakeScheduler()
+    const orchestrator = new GameSessionOrchestrator({
+      provider,
+      emit: (input) => emitted.push(input),
+      rng: () => 0,
+      ...scheduler,
+    })
+    orchestrator.setTrackPool([track('a')])
+    await orchestrator.playNextRound(1, 8_000)
+    scheduler.fire(1)
+
+    await orchestrator.stopCurrentClip()
+
+    expect(emitted.filter((e) => e.type === 'SongPlaybackStopped')).toHaveLength(1)
+  })
 })

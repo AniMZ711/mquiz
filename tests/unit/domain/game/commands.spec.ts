@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
   endSession,
+  loadTrackPool,
   recordSongPlayed,
+  replayClip,
   startSession,
   stopPlayback,
   stopSession,
@@ -137,5 +139,38 @@ describe('stopSession', () => {
 describe('endSession', () => {
   it('builds a SessionEnded event', () => {
     expect(endSession()).toEqual({ type: 'SessionEnded', payload: {} })
+  })
+})
+
+describe('loadTrackPool', () => {
+  const tracks = [{ id: 'a', title: 'A', artist: 'X', durationMs: 180_000 }]
+
+  it('builds a TrackPoolLoaded event with a copy of the tracks', () => {
+    const event = loadTrackPool('fake', tracks)
+    expect(event).toEqual({ type: 'TrackPoolLoaded', payload: { providerId: 'fake', tracks } })
+    if (event.type === 'TrackPoolLoaded') expect(event.payload.tracks[0]).not.toBe(tracks[0])
+  })
+
+  it('rejects a missing provider id or an empty pool', () => {
+    expect(() => loadTrackPool(' ', tracks)).toThrow(ValidationError)
+    expect(() => loadTrackPool('fake', [])).toThrow(ValidationError)
+  })
+})
+
+describe('replayClip', () => {
+  it('builds a ClipReplayed event', () => {
+    expect(
+      replayClip({ round: 2, startMs: 1_000, durationMs: 8_000, mode: 'new-segment' }),
+    ).toEqual({
+      type: 'ClipReplayed',
+      payload: { round: 2, startMs: 1_000, durationMs: 8_000, mode: 'new-segment' },
+    })
+  })
+
+  it('validates round, offset and duration', () => {
+    const valid = { round: 1, startMs: 0, durationMs: 8_000, mode: 'same' as const }
+    expect(() => replayClip({ ...valid, round: 0 })).toThrow(ValidationError)
+    expect(() => replayClip({ ...valid, startMs: -1 })).toThrow(ValidationError)
+    expect(() => replayClip({ ...valid, durationMs: 0 })).toThrow(ValidationError)
   })
 })

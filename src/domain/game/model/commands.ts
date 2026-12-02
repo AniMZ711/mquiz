@@ -1,6 +1,7 @@
 import { isDifficulty } from '../../settings/difficulty'
 import { isRevealTiming } from '../../settings/revealTiming'
-import type { GameEventInput } from './events'
+import type { TrackSummary } from '../../music-provider/MusicProvider'
+import type { ClipReplayMode, GameEventInput } from './events'
 import type { SessionConfig, SessionStopReason } from './types'
 
 export class ValidationError extends Error {}
@@ -43,6 +44,19 @@ export function startSession(input: StartSessionInput): GameEventInput {
   return { type: 'SessionStarted', payload: config }
 }
 
+export function loadTrackPool(providerId: string, tracks: readonly TrackSummary[]): GameEventInput {
+  if (!providerId.trim()) {
+    throw new ValidationError('providerId is required')
+  }
+  if (tracks.length === 0) {
+    throw new ValidationError('track pool cannot be empty')
+  }
+  return {
+    type: 'TrackPoolLoaded',
+    payload: { providerId, tracks: tracks.map((track) => ({ ...track })) },
+  }
+}
+
 export interface RecordSongPlayedInput {
   round: number
   trackId: string
@@ -66,6 +80,29 @@ export function recordSongPlayed(input: RecordSongPlayedInput): GameEventInput {
     throw new ValidationError('durationMs must be positive')
   }
   return { type: 'SongPlayed', payload: { ...input } }
+}
+
+export interface ReplayClipInput {
+  round: number
+  startMs: number
+  durationMs: number
+  mode: ClipReplayMode
+}
+
+export function replayClip(input: ReplayClipInput): GameEventInput {
+  if (!Number.isInteger(input.round) || input.round <= 0) {
+    throw new ValidationError('round must be a positive integer')
+  }
+  if (input.startMs < 0) {
+    throw new ValidationError('startMs cannot be negative')
+  }
+  if (input.durationMs <= 0) {
+    throw new ValidationError('durationMs must be positive')
+  }
+  if (input.mode !== 'same' && input.mode !== 'new-segment') {
+    throw new ValidationError(`unknown replay mode: ${String(input.mode)}`)
+  }
+  return { type: 'ClipReplayed', payload: { ...input } }
 }
 
 export function stopPlayback(round: number): GameEventInput {

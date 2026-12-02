@@ -5,5 +5,5 @@ defineEmits<{ restart: [] }>()
 </script>
 
 <template>
-  <ComicButton variant="accent" @click="$emit('restart')">Neue Runde starten</ComicButton>
+  <ComicButton variant="accent" @click="$emit('restart')">Neues Spiel starten</ComicButton>
 </template>

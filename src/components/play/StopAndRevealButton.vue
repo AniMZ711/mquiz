@@ -6,7 +6,7 @@ defineEmits<{ toggle: [] }>()
 </script>
 
 <template>
-  <ComicButton variant="danger" :disabled="disabled" @click="$emit('toggle')">
+  <ComicButton variant="danger" :disabled="disabled" shortcut="S" @click="$emit('toggle')">
     {{ revealed ? 'Verstecken & weiter' : 'Stop & aufdecken' }}
   </ComicButton>
 </template>

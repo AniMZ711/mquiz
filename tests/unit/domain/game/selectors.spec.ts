@@ -1,12 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import {
+  canReplay,
   canRevealNow,
+  currentClip,
   currentRound,
   isClipPlaying,
   isComplete,
   isRevealed,
   isSessionActive,
   playedSongs,
+  remainingTracks,
+  replayCount,
   visiblePlayedSongs,
 } from '@/domain/game/model/selectors'
 import type { GameEvent, GameEventInput } from '@/domain/game/model/events'
@@ -135,5 +139,54 @@ describe('game session selectors', () => {
 
       expect(canRevealNow([...events, songPlayed(2)])).toBe(true)
     })
+  })
+})
+
+describe('replay selectors', () => {
+  function replayed(round: number, startMs: number, mode: 'same' | 'new-segment' = 'same') {
+    return event({ type: 'ClipReplayed', payload: { round, startMs, durationMs: 8000, mode } })
+  }
+  function stopped(round: number) {
+    return event({ type: 'SongPlaybackStopped', payload: { round } })
+  }
+
+  it('isClipPlaying is true during a replay until it is stopped', () => {
+    const base = [started(5), songPlayed(1), stopped(1)]
+    expect(isClipPlaying(base)).toBe(false)
+    expect(isClipPlaying([...base, replayed(1, 0)])).toBe(true)
+    expect(isClipPlaying([...base, replayed(1, 0), stopped(1)])).toBe(false)
+  })
+
+  it('currentClip follows the latest replay offset of the current round', () => {
+    expect(currentClip([started(5)])).toBeNull()
+
+    const replay = replayed(1, 42_000, 'new-segment')
+    const clip = currentClip([started(5), songPlayed(1), stopped(1), replay])
+    expect(clip).toMatchObject({ round: 1, trackId: 't1', startMs: 42_000, eventId: replay.id })
+  })
+
+  it('replayCount counts replays per round', () => {
+    const events = [started(5), songPlayed(1), replayed(1, 0), replayed(1, 5), songPlayed(2)]
+    expect(replayCount(events, 1)).toBe(2)
+    expect(replayCount(events, 2)).toBe(0)
+  })
+
+  it('remainingTracks is the pool minus played tracks', () => {
+    const pool = ['t1', 't2', 't3'].map((id) => ({ id, title: id, artist: 'X', durationMs: 1 }))
+    const events = [
+      started(3),
+      event({ type: 'TrackPoolLoaded', payload: { providerId: 'fake', tracks: pool } }),
+      songPlayed(1),
+    ]
+    expect(remainingTracks(events).map((track) => track.id)).toEqual(['t2', 't3'])
+  })
+
+  it('canReplay only once a clip has finished and the list is hidden', () => {
+    expect(canReplay([started(5)])).toBe(false)
+    expect(canReplay([started(5), songPlayed(1)])).toBe(false) // still playing
+    const finished = [started(5), songPlayed(1), stopped(1)]
+    expect(canReplay(finished)).toBe(true)
+    const revealed = [...finished, event({ type: 'RevealToggled', payload: { revealed: true } })]
+    expect(canReplay(revealed)).toBe(false)
   })
 })

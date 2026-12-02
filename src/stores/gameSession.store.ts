@@ -1,4 +1,4 @@
-import { computed, shallowRef } from 'vue'
+import { computed, ref, shallowRef } from 'vue'
 import { defineStore } from 'pinia'
 import { useLocalStorageRef } from '@/composables/useLocalStorageRef'
 import { DIFFICULTY_CLIP_DURATION_MS } from '@/domain/settings/difficulty'
@@ -12,10 +12,15 @@ import {
 import * as selectors from '@/domain/game/model/selectors'
 import type { Difficulty, RevealTiming, SessionStopReason } from '@/domain/game/model/types'
 import { GameSessionOrchestrator } from '@/domain/game/session-orchestrator'
-import type { MusicProvider, PlaylistSummary } from '@/domain/music-provider/MusicProvider'
+import type {
+  MusicProvider,
+  PlaylistSummary,
+  TrackSummary,
+} from '@/domain/music-provider/MusicProvider'
 
 const STORAGE_KEY = 'mquiz.gameSession.v1'
-const SCHEMA_VERSION = 1
+/** v2: sessions log their track pool (TrackPoolLoaded) so they survive a page reload. */
+const SCHEMA_VERSION = 2
 
 interface PersistedLog {
   schemaVersion: number
@@ -44,6 +49,9 @@ export const useGameSessionStore = defineStore('gameSession', () => {
     deserialize: deserializeLog,
   })
   const orchestrator = shallowRef<GameSessionOrchestrator | null>(null)
+  const provider = shallowRef<MusicProvider | null>(null)
+  /** False after a reload until the provider has been (re)connected inside a user gesture. */
+  const providerReady = ref(false)
 
   function append(input: GameEventInput): GameEvent {
     const event = stampEvent(input, defaultEventStamper)
@@ -52,8 +60,50 @@ export const useGameSessionStore = defineStore('gameSession', () => {
   }
 
   /** Must be called once a MusicProvider (Demo or Spotify) has been chosen, before startSession. */
-  function configureProvider(provider: MusicProvider): void {
-    orchestrator.value = new GameSessionOrchestrator({ provider, emit: append })
+  function configureProvider(musicProvider: MusicProvider): void {
+    provider.value = musicProvider
+    providerReady.value = true
+    orchestrator.value = new GameSessionOrchestrator({ provider: musicProvider, emit: append })
+  }
+
+  /**
+   * Re-attaches a freshly created provider to a session restored from storage
+   * (page reload). The provider is only connected on the next playback action,
+   * because e.g. Spotify's player must be activated inside a user gesture.
+   */
+  function restoreProvider(musicProvider: MusicProvider): void {
+    if (!isSessionActive.value) throw new Error('no active session to restore')
+    if (state.value.providerId !== null && state.value.providerId !== musicProvider.id) {
+      throw new Error(`session was started with ${state.value.providerId}, got ${musicProvider.id}`)
+    }
+    configureProvider(musicProvider)
+    providerReady.value = false
+    requireOrchestrator().setTrackPool(selectors.remainingTracks(events.value))
+    // A clip that was playing when the page unloaded has no auto-stop timer anymore.
+    if (isClipPlaying.value) {
+      append(commands.stopPlayback(currentRound.value))
+    }
+  }
+
+  async function ensureProviderReady(): Promise<void> {
+    if (providerReady.value) return
+    if (!provider.value) throw new Error('configureProvider() must be called first')
+    await provider.value.authenticate()
+    providerReady.value = true
+  }
+
+  function clipDurationMs(): number {
+    const config = state.value.config
+    if (!config) throw new Error('no active session')
+    return DIFFICULTY_CLIP_DURATION_MS[config.difficulty]
+  }
+
+  function currentTrack(): { track: TrackSummary; startMs: number; round: number } {
+    const clip = currentClip.value
+    if (!clip) throw new Error('no clip played yet')
+    const track = state.value.trackPool.find((candidate) => candidate.id === clip.trackId)
+    if (!track) throw new Error(`track ${clip.trackId} missing from the session's pool`)
+    return { track, startMs: clip.startMs, round: clip.round }
   }
 
   function requireOrchestrator(): GameSessionOrchestrator {
@@ -72,23 +122,51 @@ export const useGameSessionStore = defineStore('gameSession', () => {
       availableTrackCount: options.playlist.tracks.length,
       revealTiming: options.revealTiming,
     })
+    const orchestratorInstance = requireOrchestrator()
+    const poolEvent = commands.loadTrackPool(provider.value?.id ?? '', options.playlist.tracks)
     log.value = emptyLog()
     append(event)
-    requireOrchestrator().setTrackPool(options.playlist.tracks)
+    append(poolEvent)
+    orchestratorInstance.setTrackPool(options.playlist.tracks)
   }
 
   async function playNextRound(): Promise<void> {
-    const current = state.value
-    if (!current.config) throw new Error('no active session')
-    const clipDurationMs = DIFFICULTY_CLIP_DURATION_MS[current.config.difficulty]
-    await requireOrchestrator().playNextRound(current.playedSongs.length + 1, clipDurationMs)
+    const duration = clipDurationMs()
+    await ensureProviderReady()
+    await requireOrchestrator().playNextRound(state.value.playedSongs.length + 1, duration)
+  }
+
+  /** Plays the current round's song again from the same spot. */
+  async function replayClip(): Promise<void> {
+    if (!canReplay.value) throw new Error('nothing to replay right now')
+    const { track, startMs, round } = currentTrack()
+    const duration = clipDurationMs()
+    await ensureProviderReady()
+    await requireOrchestrator().replayClip(round, track, startMs, duration)
+  }
+
+  /** Plays the current round's song again from a different part of the track. */
+  async function playOtherSegment(): Promise<void> {
+    if (!canReplay.value) throw new Error('nothing to replay right now')
+    const { track, startMs, round } = currentTrack()
+    const duration = clipDurationMs()
+    await ensureProviderReady()
+    await requireOrchestrator().playOtherSegment(round, track, startMs, duration)
+  }
+
+  /** Stops whatever clip is playing (e.g. before ending the game). No-op without a provider. */
+  async function stopClip(): Promise<void> {
+    if (!orchestrator.value || !providerReady.value) return
+    await orchestrator.value.stopCurrentClip()
   }
 
   async function stopAndReveal(): Promise<void> {
     if (!canRevealNow.value) {
       throw new Error('In diesem Modus wird erst nach der letzten Runde aufgedeckt')
     }
-    await requireOrchestrator().stopCurrentClip()
+    if (providerReady.value) {
+      await requireOrchestrator().stopCurrentClip()
+    }
     append(commands.toggleReveal(true))
   }
 
@@ -118,6 +196,9 @@ export const useGameSessionStore = defineStore('gameSession', () => {
   const isComplete = computed(() => selectors.isComplete(events.value))
   const isClipPlaying = computed(() => selectors.isClipPlaying(events.value))
   const canRevealNow = computed(() => selectors.canRevealNow(events.value))
+  const canReplay = computed(() => selectors.canReplay(events.value))
+  const currentClip = computed(() => selectors.currentClip(events.value))
+  const hasProvider = computed(() => orchestrator.value !== null)
 
   return {
     events,
@@ -129,9 +210,16 @@ export const useGameSessionStore = defineStore('gameSession', () => {
     isComplete,
     isClipPlaying,
     canRevealNow,
+    canReplay,
+    currentClip,
+    hasProvider,
     configureProvider,
+    restoreProvider,
     startSession,
     playNextRound,
+    replayClip,
+    playOtherSegment,
+    stopClip,
     stopAndReveal,
     hideAndContinue,
     endSession,

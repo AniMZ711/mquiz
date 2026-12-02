@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { pickNextTrack, randomStartMs } from '@/domain/game/track-selection'
+import { otherStartMs, pickNextTrack, randomStartMs } from '@/domain/game/track-selection'
 import type { TrackSummary } from '@/domain/music-provider/MusicProvider'
 
 function track(id: string, durationMs = 180_000): TrackSummary {
@@ -40,5 +40,29 @@ describe('randomStartMs', () => {
   it('is deterministic for a fixed rng', () => {
     const rng = () => 0
     expect(randomStartMs(180_000, 8_000, 5_000, rng)).toBe(0)
+  })
+})
+
+describe('otherStartMs', () => {
+  // duration 100s, clip 10s, buffer 5s -> maxStart 85s
+  it('skips the window around the previous offset', () => {
+    // previous 40s -> excluded [30s, 50s), allowed length 65s
+    expect(otherStartMs(100_000, 10_000, 40_000, 5_000, () => 0)).toBe(0)
+    expect(otherStartMs(100_000, 10_000, 40_000, 5_000, () => 0.5)).toBe(52_500)
+    const results = [0, 0.2, 0.4, 0.46, 0.6, 0.99].map((r) =>
+      otherStartMs(100_000, 10_000, 40_000, 5_000, () => r),
+    )
+    for (const start of results) {
+      expect(start < 30_000 || start >= 50_000).toBe(true)
+      expect(start).toBeLessThanOrEqual(85_000)
+    }
+  })
+
+  it('handles a previous offset at the very start of the track', () => {
+    expect(otherStartMs(100_000, 10_000, 0, 5_000, () => 0)).toBe(10_000)
+  })
+
+  it('falls back to a plain random offset when the track is too short', () => {
+    expect(otherStartMs(20_000, 10_000, 2_000, 5_000, () => 0.5)).toBe(2_500)
   })
 })

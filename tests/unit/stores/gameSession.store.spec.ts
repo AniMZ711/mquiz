@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { nextTick } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 import { useGameSessionStore } from '@/stores/gameSession.store'
 import type {
@@ -206,6 +207,110 @@ describe('gameSession store', () => {
 
       expect(store.isRevealed).toBe(true)
       expect(store.visiblePlayedSongs[0].title).not.toBeNull()
+    })
+  })
+
+  describe('replay & other part', () => {
+    function startedStore(provider = fakeMusicProvider()) {
+      const store = useGameSessionStore()
+      store.configureProvider(provider)
+      store.startSession({
+        playlist: playlist(5),
+        difficulty: 'hard',
+        totalRounds: 3,
+        revealTiming: 'anytime',
+      })
+      return store
+    }
+
+    it('rejects a replay before any clip finished', async () => {
+      const store = startedStore()
+      await expect(store.replayClip()).rejects.toThrow()
+      await store.playNextRound()
+      expect(store.canReplay).toBe(false) // clip still playing
+    })
+
+    it('replays the current track without adding a round', async () => {
+      const provider = fakeMusicProvider()
+      const store = startedStore(provider)
+      await store.playNextRound()
+      await store.stopClip()
+      expect(store.canReplay).toBe(true)
+
+      const firstRequest = vi.mocked(provider.playClip).mock.calls[0][0]
+      await store.replayClip()
+
+      expect(provider.playClip).toHaveBeenLastCalledWith(firstRequest)
+      expect(store.currentRound).toBe(1)
+      expect(store.isClipPlaying).toBe(true)
+    })
+
+    it('plays another part of the same track', async () => {
+      const provider = fakeMusicProvider()
+      const store = startedStore(provider)
+      await store.playNextRound()
+      await store.stopClip()
+      const first = vi.mocked(provider.playClip).mock.calls[0][0]
+
+      await store.playOtherSegment()
+
+      const second = vi.mocked(provider.playClip).mock.calls[1][0]
+      expect(second.track).toEqual(first.track)
+      expect(Math.abs(second.startMs - first.startMs)).toBeGreaterThanOrEqual(4_000)
+      expect(store.currentRound).toBe(1)
+    })
+  })
+
+  describe('restoring after a reload', () => {
+    it('keeps the log in storage and resumes with the remaining tracks', async () => {
+      const store = useGameSessionStore()
+      store.configureProvider(fakeMusicProvider())
+      store.startSession({
+        playlist: playlist(3),
+        difficulty: 'hard',
+        totalRounds: 3,
+        revealTiming: 'anytime',
+      })
+      await store.playNextRound()
+      const firstTrack = store.state.playedSongs[0].trackId
+      await nextTick() // flush the localStorage watcher
+
+      // simulate a page reload: fresh pinia, same localStorage
+      setActivePinia(createPinia())
+      const restored = useGameSessionStore()
+      expect(restored.isSessionActive).toBe(true)
+      expect(restored.hasProvider).toBe(false)
+
+      const provider = fakeMusicProvider()
+      restored.restoreProvider(provider)
+
+      // the clip that was playing during the "reload" is closed out
+      expect(restored.isClipPlaying).toBe(false)
+      expect(provider.authenticate).not.toHaveBeenCalled()
+
+      await restored.replayClip()
+      expect(provider.authenticate).toHaveBeenCalledTimes(1)
+      expect(vi.mocked(provider.playClip).mock.calls[0][0].track.id).toBe(firstTrack)
+      await restored.stopClip()
+
+      await restored.playNextRound()
+      await restored.stopClip()
+      await restored.playNextRound()
+      const played = restored.state.playedSongs.map((song) => song.trackId)
+      expect(new Set(played).size).toBe(3)
+      expect(provider.authenticate).toHaveBeenCalledTimes(1)
+    })
+
+    it('refuses a provider that does not match the session', () => {
+      const store = useGameSessionStore()
+      store.configureProvider(fakeMusicProvider())
+      store.startSession({
+        playlist: playlist(3),
+        difficulty: 'hard',
+        totalRounds: 3,
+        revealTiming: 'anytime',
+      })
+      expect(() => store.restoreProvider({ ...fakeMusicProvider(), id: 'spotify' })).toThrow()
     })
   })
 })

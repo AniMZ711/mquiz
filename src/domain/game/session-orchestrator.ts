@@ -1,7 +1,7 @@
 import type { MusicProvider, TrackSummary } from '../music-provider/MusicProvider'
-import { recordSongPlayed, stopPlayback } from './model/commands'
+import { recordSongPlayed, replayClip, stopPlayback } from './model/commands'
 import type { GameEventInput } from './model/events'
-import { pickNextTrack, randomStartMs, type Rng } from './track-selection'
+import { otherStartMs, pickNextTrack, randomStartMs, type Rng } from './track-selection'
 
 /** Opaque handle — real code gets a NodeJS/browser Timeout, tests can hand back anything. */
 type TimeoutHandle = unknown
@@ -58,10 +58,11 @@ export class GameSessionOrchestrator {
 
     const startMs = randomStartMs(track.durationMs, clipDurationMs, this.clipBufferMs, this.rng)
 
-    await this.provider.playClip({ track, startMs, durationMs: clipDurationMs })
-
-    this.activeRound = round
-    this.emit(
+    await this.startClip(
+      round,
+      track,
+      startMs,
+      clipDurationMs,
       recordSongPlayed({
         round,
         trackId: track.id,
@@ -71,9 +72,67 @@ export class GameSessionOrchestrator {
         durationMs: clipDurationMs,
       }),
     )
+  }
+
+  /** Plays the round's song again from exactly the same offset. */
+  async replayClip(
+    round: number,
+    track: TrackSummary,
+    startMs: number,
+    clipDurationMs: number,
+  ): Promise<void> {
+    await this.startClip(
+      round,
+      track,
+      startMs,
+      clipDurationMs,
+      replayClip({ round, startMs, durationMs: clipDurationMs, mode: 'same' }),
+    )
+  }
+
+  /** Plays the round's song again from a different, random part of the track. */
+  async playOtherSegment(
+    round: number,
+    track: TrackSummary,
+    previousStartMs: number,
+    clipDurationMs: number,
+  ): Promise<void> {
+    const startMs = otherStartMs(
+      track.durationMs,
+      clipDurationMs,
+      previousStartMs,
+      this.clipBufferMs,
+      this.rng,
+    )
+    await this.startClip(
+      round,
+      track,
+      startMs,
+      clipDurationMs,
+      replayClip({ round, startMs, durationMs: clipDurationMs, mode: 'new-segment' }),
+    )
+  }
+
+  private async startClip(
+    round: number,
+    track: TrackSummary,
+    startMs: number,
+    clipDurationMs: number,
+    startedEvent: GameEventInput,
+  ): Promise<void> {
+    if (this.activeTimeoutHandle !== null) {
+      this.cancelTimeout(this.activeTimeoutHandle)
+      this.activeTimeoutHandle = null
+    }
+
+    await this.provider.playClip({ track, startMs, durationMs: clipDurationMs })
+
+    this.activeRound = round
+    this.emit(startedEvent)
 
     this.activeTimeoutHandle = this.scheduleTimeout(() => {
       this.activeTimeoutHandle = null
+      this.activeRound = null
       void this.provider.stop()
       this.emit(stopPlayback(round))
     }, clipDurationMs)

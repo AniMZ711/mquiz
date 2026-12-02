@@ -17,7 +17,30 @@ describe('game session aggregate', () => {
       revealed: false,
       stoppedAtRound: null,
       stopReason: null,
+      providerId: null,
+      trackPool: [],
     })
+  })
+
+  it('stores the provider and track pool on TrackPoolLoaded', () => {
+    const tracks = [{ id: 'a', title: 'A', artist: 'X', durationMs: 180_000 }]
+    const state = reduce(
+      initialState(),
+      event({ type: 'TrackPoolLoaded', payload: { providerId: 'fake', tracks } }),
+    )
+    expect(state.providerId).toBe('fake')
+    expect(state.trackPool).toEqual(tracks)
+  })
+
+  it('does not add a round on ClipReplayed', () => {
+    const state = reduce(
+      initialState(),
+      event({
+        type: 'ClipReplayed',
+        payload: { round: 1, startMs: 0, durationMs: 8_000, mode: 'same' },
+      }),
+    )
+    expect(state.playedSongs).toEqual([])
   })
 
   it('activates the session and stores the config on SessionStarted', () => {

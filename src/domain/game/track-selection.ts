@@ -35,3 +35,27 @@ export function randomStartMs(
   if (maxStart <= 0) return 0
   return Math.floor(rng() * maxStart)
 }
+
+/**
+ * Picks a start offset for "play another part": uniformly random, but outside
+ * the window around the previous offset so the listeners hear something new.
+ * Falls back to any random offset when the track is too short to avoid it.
+ */
+export function otherStartMs(
+  durationMs: number,
+  clipDurationMs: number,
+  previousStartMs: number,
+  bufferMs = 5000,
+  rng: Rng = Math.random,
+): number {
+  const maxStart = Math.max(0, durationMs - clipDurationMs - bufferMs)
+  const excludedFrom = Math.max(0, previousStartMs - clipDurationMs)
+  const excludedTo = Math.min(maxStart, previousStartMs + clipDurationMs)
+  const excludedLength = Math.max(0, excludedTo - excludedFrom)
+  const allowedLength = maxStart - excludedLength
+  if (allowedLength <= 0) {
+    return randomStartMs(durationMs, clipDurationMs, bufferMs, rng)
+  }
+  const offset = Math.floor(rng() * allowedLength)
+  return offset < excludedFrom ? offset : offset + excludedLength
+}

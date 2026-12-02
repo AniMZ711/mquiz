@@ -8,6 +8,7 @@ import { ValidationError } from '@/domain/game/model/commands'
 import { PlaylistInputError, parsePlaylistReference } from '@/domain/settings/playlist-input'
 import { FakeMusicProvider } from '@examples/fake-music-provider/FakeMusicProvider'
 import { createSpotifyProvider } from '@/infrastructure/spotify/SpotifyProvider'
+import { DIFFICULTY_LABELS } from '@/domain/settings/difficulty'
 import type { MusicProvider } from '@/domain/music-provider/MusicProvider'
 import ComicPanel from '@/components/shared/ComicPanel.vue'
 import ComicButton from '@/components/shared/ComicButton.vue'
@@ -25,6 +26,10 @@ const spotifyAuth = useSpotifyAuthStore()
 
 const error = ref<string | null>(null)
 const starting = ref(false)
+
+async function resume(): Promise<void> {
+  await router.push({ name: gameSession.isSessionActive ? 'play' : 'summary' })
+}
 
 const canStart = (): boolean => settings.form.providerId === 'demo' || spotifyAuth.isAuthenticated
 
@@ -76,6 +81,24 @@ async function start(): Promise<void> {
 <template>
   <main class="setup-view">
     <h1 class="setup-view__title">MQuiz</h1>
+
+    <ComicPanel
+      v-if="gameSession.isSessionActive || gameSession.state.status === 'ended'"
+      class="setup-view__resume"
+    >
+      <template #title>
+        {{ gameSession.isSessionActive ? 'Laufendes Spiel' : 'Letztes Spiel' }}
+      </template>
+      <p class="setup-view__resume-meta">
+        {{ gameSession.state.config?.playlistName }} ·
+        {{ gameSession.state.config ? DIFFICULTY_LABELS[gameSession.state.config.difficulty] : '' }}
+        · Runde {{ gameSession.currentRound }} / {{ gameSession.state.config?.totalRounds }}
+      </p>
+      <ComicButton variant="accent" @click="resume">
+        {{ gameSession.isSessionActive ? 'Weiterspielen' : 'Zur Auswertung' }}
+      </ComicButton>
+    </ComicPanel>
+
     <ComicPanel>
       <template #title>Neue Runde</template>
 
@@ -137,7 +160,7 @@ async function start(): Promise<void> {
       <p v-if="error" class="setup-view__error" role="alert">{{ error }}</p>
 
       <ComicButton variant="accent" :disabled="starting || !canStart()" @click="start">
-        {{ starting ? 'Starte …' : 'Spiel starten' }}
+        {{ starting ? 'Starte …' : 'Neues Spiel starten' }}
       </ComicButton>
     </ComicPanel>
   </main>
@@ -179,8 +202,14 @@ async function start(): Promise<void> {
 }
 
 .setup-view__title {
-  font-size: 3rem;
+  font-size: 3.5rem;
   text-align: center;
+  align-self: center;
+  background: var(--color-accent);
+  border: var(--border-width) solid var(--color-ink);
+  box-shadow: var(--shadow-flat);
+  padding: 0 var(--space-3);
+  transform: rotate(-3deg);
 }
 
 .setup-view__form {
@@ -192,6 +221,14 @@ async function start(): Promise<void> {
 
 .setup-view__summary {
   margin: var(--space-3) 0;
+}
+
+.setup-view__resume {
+  background: var(--color-accent);
+}
+
+.setup-view__resume-meta {
+  margin-top: 0;
 }
 
 .setup-view__error {

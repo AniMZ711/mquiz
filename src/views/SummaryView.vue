@@ -11,10 +11,11 @@ const gameSession = useGameSessionStore()
 
 onMounted(() => {
   if (gameSession.state.status !== 'ended') {
-    void router.replace({ name: 'setup' })
+    void router.replace({ name: gameSession.isSessionActive ? 'play' : 'setup' })
   }
 })
 
+/** The only place (besides starting from Setup) where a finished game is wiped. */
 async function restart(): Promise<void> {
   gameSession.reset()
   await router.push({ name: 'setup' })
@@ -23,12 +24,18 @@ async function restart(): Promise<void> {
 
 <template>
   <main class="summary-view">
-    <ComicPanel>
-      <template #title>Runde beendet</template>
+    <ComicPanel class="summary-view__panel" fill>
+      <template #title>Spiel beendet!</template>
       <p class="summary-view__meta">
-        {{ gameSession.currentRound }} Songs gespielt — zur Kontrolle aufgedeckt:
+        {{ gameSession.currentRound }} Songs gespielt
+        <template v-if="gameSession.state.stopReason === 'host-stop'">
+          (vorzeitig beendet)
+        </template>
+        — zur Kontrolle aufgedeckt:
       </p>
-      <SessionSummaryList :songs="gameSession.visiblePlayedSongs" />
+      <div class="summary-view__list">
+        <SessionSummaryList :songs="gameSession.visiblePlayedSongs" />
+      </div>
       <RestartButton class="summary-view__restart" @restart="restart" />
     </ComicPanel>
   </main>
@@ -36,16 +43,42 @@ async function restart(): Promise<void> {
 
 <style scoped>
 .summary-view {
-  max-width: 40rem;
-  margin: 0 auto;
+  height: 100dvh;
+  overflow: hidden;
+  display: flex;
+  justify-content: center;
   padding: var(--space-4);
+}
+
+.summary-view__panel {
+  width: 100%;
+  max-width: 48rem;
 }
 
 .summary-view__meta {
   font-weight: bold;
+  margin-top: 0;
+}
+
+.summary-view__list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .summary-view__restart {
   margin-top: var(--space-4);
+  align-self: flex-start;
+}
+
+@media (max-width: 900px) {
+  .summary-view {
+    padding: var(--space-3);
+  }
+
+  .summary-view__panel {
+    padding: var(--space-3);
+  }
 }
 </style>

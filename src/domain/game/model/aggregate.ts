@@ -9,6 +9,8 @@ export function initialState(): GameSessionState {
     revealed: false,
     stoppedAtRound: null,
     stopReason: null,
+    providerId: null,
+    trackPool: [],
   }
 }
 
@@ -17,9 +19,17 @@ export function reduce(state: GameSessionState, event: GameEvent): GameSessionSt
     case 'SessionStarted':
       return { ...initialState(), status: 'active', config: { ...event.payload } }
 
+    case 'TrackPoolLoaded':
+      return {
+        ...state,
+        providerId: event.payload.providerId,
+        trackPool: event.payload.tracks.map((track) => ({ ...track })),
+      }
+
     case 'SongPlayed':
       return { ...state, playedSongs: [...state.playedSongs, { ...event.payload }] }
 
+    case 'ClipReplayed':
     case 'SongPlaybackStopped':
       return state
 

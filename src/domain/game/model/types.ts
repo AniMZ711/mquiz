@@ -1,5 +1,6 @@
 import type { Difficulty } from '../../settings/difficulty'
 import type { RevealTiming } from '../../settings/revealTiming'
+import type { TrackSummary } from '../../music-provider/MusicProvider'
 
 export type { Difficulty, RevealTiming }
 
@@ -20,6 +21,16 @@ export interface PlayedSongRecord {
   durationMs: number
 }
 
+/** The clip most recently started (first play or a replay) — what Replay/Other-Part act on. */
+export interface CurrentClip {
+  round: number
+  trackId: string
+  startMs: number
+  durationMs: number
+  /** Id of the event that started it — lets the UI restart progress animations per clip. */
+  eventId: string
+}
+
 export interface VisiblePlayedSong {
   round: number
   title: string | null
@@ -36,4 +47,8 @@ export interface GameSessionState {
   revealed: boolean
   stoppedAtRound: number | null
   stopReason: SessionStopReason | null
+  /** Which MusicProvider the session runs on, so it can be re-created after a reload. */
+  providerId: string | null
+  /** The full playlist the session draws from; remaining tracks = pool minus played. */
+  trackPool: TrackSummary[]
 }

@@ -1,3 +1,4 @@
+import type { TrackSummary } from '../../music-provider/MusicProvider'
 import type { SessionConfig, SessionStopReason } from './types'
 
 export interface SongPlayedPayload {
@@ -7,6 +8,21 @@ export interface SongPlayedPayload {
   artist: string
   startMs: number
   durationMs: number
+}
+
+export interface TrackPoolLoadedPayload {
+  providerId: string
+  tracks: TrackSummary[]
+}
+
+export type ClipReplayMode = 'same' | 'new-segment'
+
+/** The current round's song played again — same offset or a different part. Never adds a round. */
+export interface ClipReplayedPayload {
+  round: number
+  startMs: number
+  durationMs: number
+  mode: ClipReplayMode
 }
 
 export interface SongPlaybackStoppedPayload {
@@ -25,7 +41,9 @@ export interface SessionStoppedPayload {
 /** Event shape before id/occurredAt are stamped — what `commands.ts` builders return. */
 export type GameEventInput =
   | { type: 'SessionStarted'; payload: SessionConfig }
+  | { type: 'TrackPoolLoaded'; payload: TrackPoolLoadedPayload }
   | { type: 'SongPlayed'; payload: SongPlayedPayload }
+  | { type: 'ClipReplayed'; payload: ClipReplayedPayload }
   | { type: 'SongPlaybackStopped'; payload: SongPlaybackStoppedPayload }
   | { type: 'RevealToggled'; payload: RevealToggledPayload }
   | { type: 'SessionStopped'; payload: SessionStoppedPayload }

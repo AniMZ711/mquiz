@@ -14,16 +14,22 @@ withDefaults(defineProps<{ fill?: boolean }>(), { fill: false })
 
 <style scoped>
 .comic-panel {
-  background: var(--color-paper);
-  border: var(--border-width) solid var(--color-ink);
-  border-radius: var(--border-radius);
-  box-shadow: var(--shadow-flat);
+  background: var(--color-surface);
+  border: var(--border-width-thin) solid var(--color-ink);
+  border-radius: 0;
   padding: var(--space-4);
 }
 
 .comic-panel__title {
-  font-size: 1.75rem;
-  margin-bottom: var(--space-3);
+  display: inline-block;
+  font-size: 1.6rem;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: -0.01em;
+  line-height: 1;
+  padding-bottom: var(--space-1);
+  border-bottom: 5px solid var(--color-accent);
+  margin-bottom: var(--space-4);
 }
 
 .comic-panel--fill {

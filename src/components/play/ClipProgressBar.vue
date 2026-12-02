@@ -20,7 +20,7 @@ defineProps<{ clipKey: string | null; durationMs: number; playing: boolean }>()
 <style scoped>
 .clip-progress {
   width: min(100%, 24rem);
-  height: 14px;
+  height: 12px;
   border: var(--border-width-thin) solid var(--color-ink);
   background: var(--color-paper);
   overflow: hidden;
@@ -30,11 +30,7 @@ defineProps<{ clipKey: string | null; durationMs: number; playing: boolean }>()
   height: 100%;
   width: 100%;
   transform-origin: left;
-  background: repeating-linear-gradient(
-    -45deg,
-    var(--color-ink) 0 6px,
-    var(--color-accent) 6px 12px
-  );
+  background: var(--color-accent);
   animation-name: clip-progress-fill;
   animation-timing-function: linear;
   animation-fill-mode: forwards;

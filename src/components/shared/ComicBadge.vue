@@ -11,16 +11,20 @@ withDefaults(defineProps<{ variant?: 'default' | 'accent' }>(), { variant: 'defa
 <style scoped>
 .comic-badge {
   display: inline-block;
-  font-family: var(--font-display);
-  font-size: 0.95rem;
+  font-size: 0.75rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
   padding: var(--space-1) var(--space-2);
-  border: var(--border-width-thin) solid var(--color-ink);
+  border: var(--border-width-thin) solid var(--color-line);
   border-radius: var(--border-radius);
-  background: var(--color-paper);
+  background: transparent;
+  color: var(--color-ink);
 }
 
 .comic-badge--accent {
   background: var(--color-accent);
   color: var(--color-on-accent);
+  border-color: var(--color-accent);
 }
 </style>

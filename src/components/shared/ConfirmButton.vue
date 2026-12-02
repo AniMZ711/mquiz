@@ -70,10 +70,10 @@ onBeforeUnmount(disarm)
 
 @keyframes confirm-shake {
   25% {
-    transform: rotate(-2deg);
+    transform: translateX(-3px);
   }
   75% {
-    transform: rotate(2deg);
+    transform: translateX(3px);
   }
 }
 

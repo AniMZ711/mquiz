@@ -27,64 +27,71 @@ defineEmits<{ click: [MouseEvent] }>()
 </template>
 
 <style scoped>
+/* Stamp-style button: hard edges, heavy border, inverts on hover. */
 .comic-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: var(--space-2);
-  font-family: var(--font-display);
-  font-size: 1.25rem;
-  letter-spacing: 0.03em;
-  padding: var(--space-2) var(--space-4);
+  font-family: var(--font-body);
+  font-size: 1rem;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  padding: 0.75rem var(--space-4);
   background: var(--color-paper);
   color: var(--color-ink);
   border: var(--border-width) solid var(--color-ink);
-  border-radius: var(--border-radius);
-  box-shadow: var(--shadow-flat);
+  border-radius: 0;
   cursor: pointer;
   white-space: nowrap;
   transition:
-    transform 0.05s ease,
-    box-shadow 0.05s ease;
+    background 0.08s linear,
+    color 0.08s linear,
+    transform 0.05s linear;
 }
 
 .comic-button:hover:not(:disabled) {
-  transform: translate(-1px, -1px);
-  box-shadow: 7px 7px 0 var(--color-ink);
+  background: var(--color-ink);
+  color: var(--color-paper);
 }
 
 .comic-button:active:not(:disabled) {
-  transform: translate(4px, 4px);
-  box-shadow: 0 0 0 var(--color-ink);
+  transform: translate(2px, 2px);
 }
 
 .comic-button:focus-visible {
-  outline: var(--border-width) dashed var(--color-ink);
-  outline-offset: 4px;
+  outline: var(--border-width) solid var(--color-accent);
+  outline-offset: 3px;
 }
 
 .comic-button:disabled {
   cursor: not-allowed;
-  opacity: 0.4;
-  box-shadow: var(--shadow-flat-sm);
+  opacity: 0.35;
 }
 
 .comic-button--accent {
   background: var(--color-accent);
+  border-color: var(--color-accent);
   color: var(--color-on-accent);
+}
+
+.comic-button--accent:hover:not(:disabled) {
+  border-color: var(--color-ink);
 }
 
 .comic-button--danger {
   background: var(--color-danger);
-  color: var(--color-paper);
+  border-color: var(--color-danger);
+  color: var(--color-ink);
 }
 
 .comic-button__shortcut {
   font-family: var(--font-body);
-  font-size: 0.7rem;
+  font-size: 0.65rem;
   line-height: 1;
-  padding: 2px 5px;
+  padding: 3px 5px;
   border: var(--border-width-thin) solid currentColor;
-  opacity: 0.75;
+  opacity: 0.65;
 }
 </style>

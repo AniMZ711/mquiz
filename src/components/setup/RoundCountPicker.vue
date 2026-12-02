@@ -38,8 +38,11 @@ defineEmits<{ 'update:modelValue': [number] }>()
 }
 
 .round-count-picker__legend {
-  font-family: var(--font-display);
-  font-size: 1.1rem;
+  font-size: 0.75rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--color-ink-muted);
   padding: 0;
   margin-bottom: var(--space-2);
 }
@@ -53,8 +56,8 @@ defineEmits<{ 'update:modelValue': [number] }>()
 
 .round-count-picker__preset {
   padding: var(--space-2) var(--space-3);
-  background: var(--color-paper);
-  border: var(--border-width-thin) solid var(--color-ink);
+  background: var(--color-paper-muted);
+  border: var(--border-width-thin) solid var(--color-line);
   border-radius: var(--border-radius);
   cursor: pointer;
   font-family: var(--font-body);
@@ -63,13 +66,13 @@ defineEmits<{ 'update:modelValue': [number] }>()
 .round-count-picker__preset--active {
   background: var(--color-accent);
   color: var(--color-on-accent);
-  border-width: var(--border-width);
+  border-color: var(--color-accent);
 }
 
 .round-count-picker__custom {
   width: 5rem;
   padding: var(--space-2);
-  border: var(--border-width-thin) solid var(--color-ink);
+  border: var(--border-width-thin) solid var(--color-line);
   border-radius: var(--border-radius);
   font-family: var(--font-body);
   font-size: 1rem;

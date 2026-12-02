@@ -18,12 +18,12 @@ html {
 
 body {
   background-color: var(--color-paper);
-  /* Comic-print halftone dots */
-  background-image: radial-gradient(var(--color-halftone) 1.2px, transparent 1.4px);
-  background-size: 14px 14px;
+  /* faint film grain so the background isn't a flat fill */
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.1' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.11'/%3E%3C/svg%3E");
   color: var(--color-ink);
   font-family: var(--font-body);
-  font-weight: 700;
+  font-weight: 500;
+  line-height: 1.5;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -32,12 +32,33 @@ h2,
 h3 {
   font-family: var(--font-display);
   font-weight: 900;
-  letter-spacing: 0.02em;
+  letter-spacing: -0.01em;
   margin: 0;
 }
 
-button {
+button,
+input {
   font-family: inherit;
+  color: inherit;
+  font-weight: 600;
+}
+
+input {
+  background: var(--color-paper);
+}
+
+a {
+  color: var(--color-accent);
+}
+
+legend {
+  padding: 0;
+  margin-bottom: var(--space-2);
+  font-size: 0.75rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--color-ink-muted);
 }
 
 #app {

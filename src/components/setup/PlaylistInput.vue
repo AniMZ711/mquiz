@@ -34,22 +34,25 @@ defineEmits<{ 'update:modelValue': [string] }>()
 }
 
 .playlist-input__label {
-  font-family: var(--font-display);
-  font-size: 1.1rem;
+  font-size: 0.75rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--color-ink-muted);
 }
 
 .playlist-input__field {
   font-family: var(--font-body);
   font-size: 1rem;
   padding: var(--space-2);
-  border: var(--border-width-thin) solid var(--color-ink);
+  border: var(--border-width-thin) solid var(--color-line);
   border-radius: var(--border-radius);
   background: var(--color-paper);
   color: var(--color-ink);
 }
 
 .playlist-input__field:focus {
-  outline: var(--border-width-thin) solid var(--color-ink);
+  outline: var(--border-width-thin) solid var(--color-accent);
   outline-offset: 2px;
 }
 

@@ -239,13 +239,12 @@ function onKeydown(event: KeyboardEvent): void {
 }
 
 .play-view__logo {
-  font-size: 2.25rem;
+  font-size: 2rem;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: -0.05em;
+  text-shadow: 3px 2px 0 var(--color-accent);
   line-height: 1;
-  background: var(--color-accent);
-  color: var(--color-on-accent);
-  border: var(--border-width) solid var(--color-ink);
-  padding: 0 var(--space-2);
-  transform: rotate(-3deg);
 }
 
 .play-view__meta {

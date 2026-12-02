@@ -1,18 +1,25 @@
 :root {
-  --color-ink: #ffffff;
-  --color-paper: #000000;
-  --color-paper-muted: #1a1a1a;
-  --color-accent: #ffe600;
-  --color-danger: #ff3b30;
-  --color-halftone: #262626;
-  --color-on-accent: #000000;
+  /* Photocopied gig-poster palette: black, bone, one red. */
+  --color-paper: #0f0e0d; /* page background, photocopy black */
+  --color-surface: #151413; /* panels */
+  --color-paper-muted: #1e1c1a; /* controls */
+  --color-line: #4a4540; /* subtle dividers */
+  --color-ink: #ece6da; /* bone white */
+  --color-ink-muted: #8f877b;
+  --color-accent: #d42a1c; /* cadmium red — the only colour */
+  --color-accent-lip: #8e1b12;
+  --color-on-accent: #ece6da;
+  --color-danger: #8e1b12; /* oxblood */
+  --color-danger-lip: #5a110b;
+  --color-lip: #000000;
+  --color-halftone: #24211f; /* hover tint */
 
-  --border-width: 4px;
+  --border-width: 3px;
   --border-width-thin: 2px;
-  --border-radius: 0px;
+  --border-radius: 0;
 
-  --shadow-flat: 6px 6px 0 var(--color-ink);
-  --shadow-flat-sm: 3px 3px 0 var(--color-ink);
+  --shadow-flat: none;
+  --shadow-flat-sm: none;
 
   --font-display: 'Strichpunkt Sans', Arial, sans-serif;
   --font-body: 'Strichpunkt Sans', Arial, sans-serif;

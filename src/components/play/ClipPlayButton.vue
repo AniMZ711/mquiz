@@ -29,40 +29,47 @@ defineEmits<{ play: [] }>()
   gap: var(--space-2);
   background: var(--color-accent);
   color: var(--color-on-accent);
-  border: var(--border-width) solid var(--color-ink);
+  border: var(--border-width) solid var(--color-accent);
   border-radius: 50%;
-  box-shadow: 10px 10px 0 var(--color-ink);
+  outline: var(--border-width-thin) solid var(--color-ink);
+  outline-offset: 6px;
   cursor: pointer;
-  font-family: var(--font-display);
+  font-family: var(--font-body);
+  font-weight: 900;
   transition:
-    transform 0.05s ease,
-    box-shadow 0.05s ease;
+    background 0.08s linear,
+    color 0.08s linear,
+    transform 0.05s linear;
 }
 
 .clip-play-button:hover:not(:disabled) {
-  transform: translate(-2px, -2px) rotate(-2deg);
-  box-shadow: 12px 12px 0 var(--color-ink);
+  background: var(--color-ink);
+  border-color: var(--color-ink);
+  color: var(--color-paper);
 }
 
 .clip-play-button:active:not(:disabled) {
-  transform: translate(8px, 8px);
-  box-shadow: 0 0 0 var(--color-ink);
+  transform: translate(3px, 3px);
 }
 
 .clip-play-button:focus-visible {
-  outline: var(--border-width) dashed var(--color-ink);
-  outline-offset: 6px;
+  outline: var(--border-width) solid var(--color-accent);
+  outline-offset: 10px;
 }
 
 .clip-play-button:disabled {
   cursor: not-allowed;
   background: var(--color-paper-muted);
-  box-shadow: 5px 5px 0 var(--color-ink);
+  border-color: var(--color-line);
+  outline-color: var(--color-line);
+  color: var(--color-ink-muted);
 }
 
 .clip-play-button--playing:disabled {
   background: var(--color-accent);
   color: var(--color-on-accent);
+  border-color: var(--color-accent);
+  outline-color: var(--color-ink);
   opacity: 1;
 }
 
@@ -72,30 +79,31 @@ defineEmits<{ play: [] }>()
 }
 
 .clip-play-button--playing .clip-play-button__icon {
-  animation: clip-play-bounce 0.6s ease-in-out infinite alternate;
+  animation: clip-play-pulse 0.9s ease-in-out infinite alternate;
 }
 
 .clip-play-button__label {
-  font-size: clamp(1.1rem, 3vmin, 1.6rem);
-  letter-spacing: 0.03em;
+  font-size: clamp(0.85rem, 2.2vmin, 1.1rem);
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
   text-align: center;
   padding: 0 var(--space-3);
 }
 
 .clip-play-button__shortcut {
   font-family: var(--font-body);
-  font-size: 0.65rem;
-  padding: 2px 5px;
+  font-size: 0.6rem;
+  padding: 3px 5px;
   border: var(--border-width-thin) solid currentColor;
-  opacity: 0.6;
+  opacity: 0.65;
 }
 
-@keyframes clip-play-bounce {
+@keyframes clip-play-pulse {
   from {
-    transform: translateY(0) scale(1);
+    transform: scale(1);
   }
   to {
-    transform: translateY(-6px) scale(1.08);
+    transform: scale(1.06);
   }
 }
 

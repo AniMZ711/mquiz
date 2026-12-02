@@ -54,7 +54,7 @@ watch(
   font-size: 0.9rem;
   margin: 0 0 var(--space-2);
   padding: var(--space-2);
-  border: var(--border-width-thin) dashed var(--color-ink);
+  border: var(--border-width-thin) dashed var(--color-line);
   min-height: 3.2em;
 }
 

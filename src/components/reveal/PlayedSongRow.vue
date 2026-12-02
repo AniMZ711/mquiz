@@ -50,7 +50,7 @@ defineEmits<{ play: [] }>()
 
 <style scoped>
 .played-song-row {
-  border-bottom: var(--border-width-thin) solid var(--color-ink);
+  border-bottom: var(--border-width-thin) solid var(--color-line);
 }
 
 .played-song-row__content {
@@ -79,7 +79,7 @@ defineEmits<{ play: [] }>()
 }
 
 .played-song-row__content--playable:focus-visible {
-  outline: var(--border-width-thin) solid var(--color-ink);
+  outline: var(--border-width-thin) solid var(--color-accent);
   outline-offset: -2px;
 }
 

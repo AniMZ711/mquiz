@@ -210,8 +210,8 @@ function providerErrorMessage(e: MusicProviderError): string {
 
 .setup-view__provider-option {
   padding: var(--space-2) var(--space-3);
-  background: var(--color-paper);
-  border: var(--border-width-thin) solid var(--color-ink);
+  background: var(--color-paper-muted);
+  border: var(--border-width-thin) solid var(--color-line);
   border-radius: var(--border-radius);
   cursor: pointer;
   font-family: var(--font-body);
@@ -220,7 +220,7 @@ function providerErrorMessage(e: MusicProviderError): string {
 .setup-view__provider-option--active {
   background: var(--color-accent);
   color: var(--color-on-accent);
-  border-width: var(--border-width);
+  border-color: var(--color-accent);
 }
 
 .setup-view {
@@ -233,15 +233,16 @@ function providerErrorMessage(e: MusicProviderError): string {
 }
 
 .setup-view__title {
-  font-size: 3.5rem;
+  font-size: clamp(3.5rem, 12vw, 6rem);
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: -0.05em;
+  line-height: 0.9;
+  /* misregistered print: a red copy slightly off the black plate */
+  text-shadow: 5px 4px 0 var(--color-accent);
   text-align: center;
   align-self: center;
-  background: var(--color-accent);
-  color: var(--color-on-accent);
-  border: var(--border-width) solid var(--color-ink);
-  box-shadow: var(--shadow-flat);
-  padding: 0 var(--space-3);
-  transform: rotate(-3deg);
+  margin-top: var(--space-4);
 }
 
 .setup-view__form {
@@ -256,8 +257,7 @@ function providerErrorMessage(e: MusicProviderError): string {
 }
 
 .setup-view__resume {
-  background: var(--color-accent);
-  color: var(--color-on-accent);
+  border-left: 8px solid var(--color-accent);
 }
 
 .setup-view__resume-meta {
@@ -267,7 +267,7 @@ function providerErrorMessage(e: MusicProviderError): string {
 .setup-view__legal {
   align-self: center;
   font-size: 0.875rem;
-  color: var(--color-ink);
+  color: var(--color-ink-muted);
 }
 
 .setup-view__error {

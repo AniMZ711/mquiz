@@ -21,6 +21,8 @@ export interface PlayedSongRecord {
   artist: string
   startMs: number
   durationMs: number
+  /** Full song length, only recorded for songs from a hidden track pool. */
+  trackDurationMs?: number
 }
 
 /** The clip most recently started (first play or a replay) — what Replay/Other-Part act on. */
@@ -53,4 +55,6 @@ export interface GameSessionState {
   providerId: string | null
   /** The full playlist the session draws from; remaining tracks = pool minus played. */
   trackPool: TrackSummary[]
+  /** True when the playlist's songs are unknown upfront (trackPool stays empty). */
+  trackPoolHidden: boolean
 }

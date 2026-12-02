@@ -3,9 +3,48 @@ import { SpotifyWebPlaybackClient } from '@/infrastructure/spotify/SpotifyWebPla
 import { MusicProviderError } from '@/domain/music-provider/MusicProvider'
 import type {
   FetchLike,
+  SpotifyPlaybackState,
   SpotifyPlayer,
   SpotifyPlayerReadyEvent,
 } from '@/infrastructure/spotify/types'
+
+function playbackState(id: string | null, durationMs = 200_000): SpotifyPlaybackState {
+  return {
+    paused: false,
+    position: 0,
+    duration: durationMs,
+    track_window: {
+      current_track: id
+        ? {
+            id,
+            uri: `spotify:track:${id}`,
+            name: `Song ${id}`,
+            duration_ms: durationMs,
+            artists: [{ name: 'Band A' }, { name: 'Band B' }],
+          }
+        : null,
+    },
+  }
+}
+
+async function connectedClient(
+  player: SpotifyPlayer & { emitReady: (deviceId: string) => void },
+  fetchFn: FetchLike = vi.fn<FetchLike>().mockResolvedValue(jsonResponse(204)),
+) {
+  const client = new SpotifyWebPlaybackClient({
+    getAccessToken: async () => 'token',
+    fetchFn,
+    sleep: async () => {},
+    trackWaitMs: 50,
+    loadScript: async () => {},
+    createPlayer: () => {
+      queueMicrotask(() => player.emitReady('device-7'))
+      return player
+    },
+  })
+  await client.connect()
+  return client
+}
 
 function jsonResponse(status: number, body: unknown = {}): Response {
   return { ok: status >= 200 && status < 300, status, json: async () => body } as Response
@@ -18,6 +57,11 @@ function fakePlayer(): SpotifyPlayer & { emitReady: (deviceId: string) => void }
     disconnect: vi.fn(),
     activateElement: vi.fn().mockResolvedValue(undefined),
     pause: vi.fn().mockResolvedValue(undefined),
+    resume: vi.fn().mockResolvedValue(undefined),
+    seek: vi.fn().mockResolvedValue(undefined),
+    nextTrack: vi.fn().mockResolvedValue(undefined),
+    setVolume: vi.fn().mockResolvedValue(undefined),
+    getCurrentState: vi.fn().mockResolvedValue(null),
     addListener: vi.fn((event: string, callback: (...args: unknown[]) => void) => {
       if (event === 'ready') readyHandler = callback as (event: SpotifyPlayerReadyEvent) => void
     }),
@@ -277,5 +321,80 @@ describe('SpotifyWebPlaybackClient', () => {
 
     expect(fetchFn).toHaveBeenCalledTimes(2)
     expect(getAccessToken).toHaveBeenLastCalledWith({ forceRefresh: true })
+  })
+
+  it('playContext PUTs the playlist as context_uri to this device', async () => {
+    const fetchFn = vi.fn<FetchLike>().mockResolvedValue(jsonResponse(204))
+    const client = await connectedClient(fakePlayer(), fetchFn)
+
+    await client.playContext('spotify:playlist:p1')
+
+    const [url, options] = fetchFn.mock.calls[0] as [string, RequestInit]
+    expect(url).toBe('https://api.spotify.com/v1/me/player/play?device_id=device-7')
+    expect(JSON.parse(options.body as string)).toEqual({ context_uri: 'spotify:playlist:p1' })
+  })
+
+  it('setShuffle PUTs the shuffle state for this device', async () => {
+    const fetchFn = vi.fn<FetchLike>().mockResolvedValue(jsonResponse(204))
+    const client = await connectedClient(fakePlayer(), fetchFn)
+
+    await client.setShuffle(true)
+
+    expect(fetchFn).toHaveBeenCalledWith(
+      'https://api.spotify.com/v1/me/player/shuffle?device_id=device-7&state=true',
+      expect.objectContaining({ method: 'PUT' }),
+    )
+  })
+
+  it('currentTrack maps the SDK state to a TrackSummary', async () => {
+    const player = fakePlayer()
+    vi.mocked(player.getCurrentState).mockResolvedValue(playbackState('t9', 123_000))
+    const client = await connectedClient(player)
+
+    expect(await client.currentTrack()).toEqual({
+      id: 't9',
+      title: 'Song t9',
+      artist: 'Band A, Band B',
+      durationMs: 123_000,
+    })
+  })
+
+  it('waitForTrackChange polls until the player reports a different song', async () => {
+    const player = fakePlayer()
+    vi.mocked(player.getCurrentState)
+      .mockResolvedValueOnce(playbackState('old'))
+      .mockResolvedValueOnce(playbackState(null))
+      .mockResolvedValueOnce(playbackState('new'))
+    const client = await connectedClient(player)
+
+    const track = await client.waitForTrackChange('old')
+
+    expect(track.id).toBe('new')
+    expect(player.getCurrentState).toHaveBeenCalledTimes(3)
+  })
+
+  it('waitForTrackChange gives up with PLAYBACK_FAILED when the song never changes', async () => {
+    const player = fakePlayer()
+    vi.mocked(player.getCurrentState).mockResolvedValue(playbackState('same'))
+    const client = await connectedClient(player)
+
+    await expect(client.waitForTrackChange('same')).rejects.toMatchObject({
+      code: 'PLAYBACK_FAILED',
+    } satisfies Partial<MusicProviderError>)
+  })
+
+  it('player controls delegate to the SDK player', async () => {
+    const player = fakePlayer()
+    const client = await connectedClient(player)
+
+    await client.seek(42_000)
+    await client.resume()
+    await client.nextTrack()
+    await client.setVolume(0)
+
+    expect(player.seek).toHaveBeenCalledWith(42_000)
+    expect(player.resume).toHaveBeenCalledTimes(1)
+    expect(player.nextTrack).toHaveBeenCalledTimes(1)
+    expect(player.setVolume).toHaveBeenCalledWith(0)
   })
 })

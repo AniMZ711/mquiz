@@ -1,4 +1,5 @@
 import type { PlaylistSummary, TrackSummary } from '@/domain/music-provider/MusicProvider'
+import { SpotifyHttpError } from './errors'
 import { defaultSleep, sendAuthorized, type Sleep } from './http'
 import type {
   AccessTokenGetter,
@@ -33,7 +34,21 @@ export class SpotifyApiClient {
     const meta = await this.getJson<SpotifyPlaylistMeta>(
       `${API_BASE}/playlists/${id}?fields=id,name`,
     )
-    const tracks = await this.loadAllTracks(id)
+    let tracks: TrackSummary[]
+    try {
+      tracks = await this.loadAllTracks(id)
+    } catch (error) {
+      // Since Feb 2026 Spotify only lists the songs of playlists the user owns or
+      // collaborates on; any other playlist answers 403 here but can still be played.
+      if (error instanceof SpotifyHttpError && error.status === 403) {
+        return { id: meta.id, name: meta.name, tracks: [], tracksHidden: true }
+      }
+      throw error
+    }
+    if (tracks.length === 0) {
+      // Same restriction, answered with an empty list instead of a 403.
+      return { id: meta.id, name: meta.name, tracks: [], tracksHidden: true }
+    }
     return { id: meta.id, name: meta.name, tracks }
   }
 

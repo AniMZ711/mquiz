@@ -8,7 +8,13 @@ export interface TrackSummary {
 export interface PlaylistSummary {
   id: string
   name: string
+  /** Empty when `tracksHidden` is set. */
   tracks: TrackSummary[]
+  /**
+   * The provider may play this playlist but not list its songs (e.g. Spotify only lists
+   * playlists the user owns). Songs are then discovered one by one via `playRandomFromPlaylist`.
+   */
+  tracksHidden?: boolean
 }
 
 export interface PlaybackRequest {
@@ -17,8 +23,27 @@ export interface PlaybackRequest {
   durationMs: number
 }
 
+export interface RandomClipRequest {
+  playlistId: string
+  /** Songs already used this session — the provider skips past them. */
+  excludeTrackIds: readonly string[]
+  /** Called once the song (and its length) is known; returns where the clip starts. */
+  chooseStartMs: (track: TrackSummary) => number
+}
+
+export interface RandomClipResult {
+  track: TrackSummary
+  startMs: number
+}
+
 export type MusicProviderErrorCode =
-  'AUTH_REQUIRED' | 'PREMIUM_REQUIRED' | 'DEVICE_NOT_READY' | 'PLAYBACK_FAILED' | 'NOT_FOUND'
+  | 'AUTH_REQUIRED'
+  | 'PREMIUM_REQUIRED'
+  | 'DEVICE_NOT_READY'
+  | 'PLAYBACK_FAILED'
+  | 'NOT_FOUND'
+  /** Every song of the playlist was already played this session. */
+  | 'PLAYLIST_EXHAUSTED'
 
 export class MusicProviderError extends Error {
   readonly code: MusicProviderErrorCode
@@ -46,6 +71,11 @@ export interface MusicProvider {
   isAuthenticated(): boolean
   loadPlaylist(playlistRef: string): Promise<PlaylistSummary>
   playClip(request: PlaybackRequest): Promise<void>
+  /**
+   * Plays a not-yet-used song from a playlist whose contents are hidden (`tracksHidden`).
+   * Only providers that can return such playlists implement it.
+   */
+  playRandomFromPlaylist?(request: RandomClipRequest): Promise<RandomClipResult>
   stop(): Promise<void>
   /** Releases connections/devices held by this provider. Safe to call more than once. */
   dispose(): void

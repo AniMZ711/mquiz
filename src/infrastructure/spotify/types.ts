@@ -62,11 +62,32 @@ export interface SpotifyPlayerReadyEvent {
   device_id: string
 }
 
+/** The parts of the Web Playback SDK's state object MQuiz reads. */
+export interface SpotifyPlaybackState {
+  paused: boolean
+  position: number
+  duration: number
+  track_window: {
+    current_track: {
+      id: string | null
+      uri: string
+      name: string
+      duration_ms: number
+      artists: SpotifyArtist[]
+    } | null
+  }
+}
+
 export interface SpotifyPlayer {
   connect(): Promise<boolean>
   disconnect(): void
   activateElement(): Promise<void>
   pause(): Promise<void>
+  resume(): Promise<void>
+  seek(positionMs: number): Promise<void>
+  nextTrack(): Promise<void>
+  setVolume(volume: number): Promise<void>
+  getCurrentState(): Promise<SpotifyPlaybackState | null>
   addListener(
     event: 'ready' | 'not_ready',
     callback: (event: SpotifyPlayerReadyEvent) => void,

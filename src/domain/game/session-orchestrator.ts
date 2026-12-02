@@ -30,6 +30,8 @@ export class GameSessionOrchestrator {
   private readonly cancelTimeout: (handle: TimeoutHandle) => void
 
   private remainingTracks: TrackSummary[] = []
+  /** Set when the playlist's songs are hidden: the provider picks them while playing. */
+  private hiddenPlaylist: { id: string; playedTrackIds: Set<string> } | null = null
   private activeRound: number | null = null
   private activeTimeoutHandle: TimeoutHandle | null = null
 
@@ -47,10 +49,24 @@ export class GameSessionOrchestrator {
 
   setTrackPool(tracks: readonly TrackSummary[]): void {
     this.remainingTracks = [...tracks]
+    this.hiddenPlaylist = null
   }
 
+  /**
+   * Draws songs straight from a playlist whose contents are hidden. `playedTrackIds`
+   * restores the songs already used (after a reload) so they are not played twice.
+   */
+  setHiddenPlaylist(playlistId: string, playedTrackIds: readonly string[] = []): void {
+    if (!this.provider.playRandomFromPlaylist) {
+      throw new Error(`provider ${this.provider.id} cannot play hidden playlists`)
+    }
+    this.remainingTracks = []
+    this.hiddenPlaylist = { id: playlistId, playedTrackIds: new Set(playedTrackIds) }
+  }
+
+  /** For a hidden playlist the size is unknown, so this stays true until the provider runs dry. */
   hasTracksRemaining(): boolean {
-    return this.remainingTracks.length > 0
+    return this.hiddenPlaylist !== null || this.remainingTracks.length > 0
   }
 
   async playNextRound(
@@ -58,27 +74,66 @@ export class GameSessionOrchestrator {
     clipDurationMs: number,
     clipStart: ClipStart = 'random',
   ): Promise<void> {
-    const { track, rest } = pickNextTrack(this.remainingTracks, this.rng)
-    this.remainingTracks = rest
-
-    const startMs =
+    const chooseStartMs = (track: TrackSummary): number =>
       clipStart === 'beginning'
         ? 0
         : randomStartMs(track.durationMs, clipDurationMs, this.clipBufferMs, this.rng)
 
+    if (this.hiddenPlaylist) {
+      await this.playNextHiddenRound(round, clipDurationMs, chooseStartMs)
+      return
+    }
+
+    const { track, rest } = pickNextTrack(this.remainingTracks, this.rng)
+    this.remainingTracks = rest
+    const startMs = chooseStartMs(track)
+
     await this.startClip(
       round,
-      track,
-      startMs,
+      () => this.provider.playClip({ track, startMs, durationMs: clipDurationMs }),
       clipDurationMs,
-      recordSongPlayed({
-        round,
-        trackId: track.id,
-        title: track.title,
-        artist: track.artist,
-        startMs,
-        durationMs: clipDurationMs,
-      }),
+      () =>
+        recordSongPlayed({
+          round,
+          trackId: track.id,
+          title: track.title,
+          artist: track.artist,
+          startMs,
+          durationMs: clipDurationMs,
+        }),
+    )
+  }
+
+  private async playNextHiddenRound(
+    round: number,
+    clipDurationMs: number,
+    chooseStartMs: (track: TrackSummary) => number,
+  ): Promise<void> {
+    const hidden = this.hiddenPlaylist!
+    let result: { track: TrackSummary; startMs: number } | null = null
+    await this.startClip(
+      round,
+      async () => {
+        result = await this.provider.playRandomFromPlaylist!({
+          playlistId: hidden.id,
+          excludeTrackIds: [...hidden.playedTrackIds],
+          chooseStartMs,
+        })
+        hidden.playedTrackIds.add(result.track.id)
+      },
+      clipDurationMs,
+      () => {
+        const { track, startMs } = result!
+        return recordSongPlayed({
+          round,
+          trackId: track.id,
+          title: track.title,
+          artist: track.artist,
+          startMs,
+          durationMs: clipDurationMs,
+          trackDurationMs: track.durationMs,
+        })
+      },
     )
   }
 
@@ -91,10 +146,9 @@ export class GameSessionOrchestrator {
   ): Promise<void> {
     await this.startClip(
       round,
-      track,
-      startMs,
+      () => this.provider.playClip({ track, startMs, durationMs: clipDurationMs }),
       clipDurationMs,
-      replayClip({ round, startMs, durationMs: clipDurationMs, mode: 'same' }),
+      () => replayClip({ round, startMs, durationMs: clipDurationMs, mode: 'same' }),
     )
   }
 
@@ -114,29 +168,28 @@ export class GameSessionOrchestrator {
     )
     await this.startClip(
       round,
-      track,
-      startMs,
+      () => this.provider.playClip({ track, startMs, durationMs: clipDurationMs }),
       clipDurationMs,
-      replayClip({ round, startMs, durationMs: clipDurationMs, mode: 'new-segment' }),
+      () => replayClip({ round, startMs, durationMs: clipDurationMs, mode: 'new-segment' }),
     )
   }
 
+  /** Starts playback, then emits the event (built only after playback succeeded) and arms auto-stop. */
   private async startClip(
     round: number,
-    track: TrackSummary,
-    startMs: number,
+    play: () => Promise<void>,
     clipDurationMs: number,
-    startedEvent: GameEventInput,
+    startedEvent: () => GameEventInput,
   ): Promise<void> {
     if (this.activeTimeoutHandle !== null) {
       this.cancelTimeout(this.activeTimeoutHandle)
       this.activeTimeoutHandle = null
     }
 
-    await this.provider.playClip({ track, startMs, durationMs: clipDurationMs })
+    await play()
 
     this.activeRound = round
-    this.emit(startedEvent)
+    this.emit(startedEvent())
 
     this.activeTimeoutHandle = this.scheduleTimeout(() => {
       this.activeTimeoutHandle = null

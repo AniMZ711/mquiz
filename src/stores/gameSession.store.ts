@@ -13,6 +13,7 @@ import * as selectors from '@/domain/game/model/selectors'
 import type {
   ClipStart,
   Difficulty,
+  PlayedSongRecord,
   RevealTiming,
   SessionStopReason,
 } from '@/domain/game/model/types'
@@ -99,7 +100,14 @@ export const useGameSessionStore = defineStore('gameSession', () => {
     }
     configureProvider(musicProvider)
     providerReady.value = false
-    requireOrchestrator().setTrackPool(selectors.remainingTracks(events.value))
+    if (state.value.trackPoolHidden) {
+      requireOrchestrator().setHiddenPlaylist(
+        state.value.config!.playlistId,
+        state.value.playedSongs.map((song) => song.trackId),
+      )
+    } else {
+      requireOrchestrator().setTrackPool(selectors.remainingTracks(events.value))
+    }
     // A clip that was playing when the page unloaded has no auto-stop timer anymore.
     if (isClipPlaying.value) {
       append(commands.stopPlayback(currentRound.value))
@@ -135,14 +143,7 @@ export const useGameSessionStore = defineStore('gameSession', () => {
     if (state.value.status !== 'ended') throw new Error('the game is not finished yet')
     const song = state.value.playedSongs.find((played) => played.round === round)
     if (!song) throw new Error(`no song played in round ${round}`)
-    const track: TrackSummary = state.value.trackPool.find(
-      (candidate) => candidate.id === song.trackId,
-    ) ?? {
-      id: song.trackId,
-      title: song.title,
-      artist: song.artist,
-      durationMs: song.startMs + song.durationMs,
-    }
+    const track = trackForPlayedSong(song)
 
     const token = ++summaryPlayToken
     clearSummaryStopTimer()
@@ -192,12 +193,24 @@ export const useGameSessionStore = defineStore('gameSession', () => {
     return DIFFICULTY_CLIP_DURATION_MS[config.difficulty]
   }
 
+  /** The pool entry for a played song, or (hidden playlists) one rebuilt from the play record. */
+  function trackForPlayedSong(song: PlayedSongRecord): TrackSummary {
+    return (
+      state.value.trackPool.find((candidate) => candidate.id === song.trackId) ?? {
+        id: song.trackId,
+        title: song.title,
+        artist: song.artist,
+        durationMs: song.trackDurationMs ?? song.startMs + song.durationMs,
+      }
+    )
+  }
+
   function currentTrack(): { track: TrackSummary; startMs: number; round: number } {
     const clip = currentClip.value
     if (!clip) throw new Error('no clip played yet')
-    const track = state.value.trackPool.find((candidate) => candidate.id === clip.trackId)
-    if (!track) throw new Error(`track ${clip.trackId} missing from the session's pool`)
-    return { track, startMs: clip.startMs, round: clip.round }
+    const song = state.value.playedSongs.find((played) => played.round === clip.round)
+    if (!song) throw new Error(`no song played in round ${clip.round}`)
+    return { track: trackForPlayedSong(song), startMs: clip.startMs, round: clip.round }
   }
 
   function requireOrchestrator(): GameSessionOrchestrator {
@@ -213,16 +226,23 @@ export const useGameSessionStore = defineStore('gameSession', () => {
       playlistName: options.playlist.name,
       difficulty: options.difficulty,
       totalRounds: options.totalRounds,
-      availableTrackCount: options.playlist.tracks.length,
+      availableTrackCount: options.playlist.tracksHidden ? null : options.playlist.tracks.length,
       revealTiming: options.revealTiming,
       clipStart: options.clipStart,
     })
     const orchestratorInstance = requireOrchestrator()
-    const poolEvent = commands.loadTrackPool(provider.value?.id ?? '', options.playlist.tracks)
+    const hidden = options.playlist.tracksHidden === true
+    const poolEvent = commands.loadTrackPool(provider.value?.id ?? '', options.playlist.tracks, {
+      hidden,
+    })
+    if (hidden) {
+      orchestratorInstance.setHiddenPlaylist(options.playlist.id)
+    } else {
+      orchestratorInstance.setTrackPool(options.playlist.tracks)
+    }
     log.value = emptyLog()
     append(event)
     append(poolEvent)
-    orchestratorInstance.setTrackPool(options.playlist.tracks)
   }
 
   async function playNextRound(): Promise<void> {

@@ -20,6 +20,7 @@ describe('game session aggregate', () => {
       stopReason: null,
       providerId: null,
       trackPool: [],
+      trackPoolHidden: false,
     })
   })
 

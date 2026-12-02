@@ -298,6 +298,70 @@ describe('gameSession store', () => {
     })
   })
 
+  describe('hidden playlists (songs only known while playing)', () => {
+    function hiddenProvider(): MusicProvider {
+      const provider = fakeMusicProvider()
+      let counter = 0
+      provider.playRandomFromPlaylist = vi.fn(async ({ chooseStartMs }) => {
+        counter += 1
+        const picked = track(`h${counter}`, 210_000)
+        return { track: picked, startMs: chooseStartMs(picked) }
+      })
+      return provider
+    }
+
+    const hiddenPlaylist: PlaylistSummary = {
+      id: 'foreign',
+      name: 'Not Mine',
+      tracks: [],
+      tracksHidden: true,
+    }
+
+    it('starts without a track list, plays rounds and replays the current song', async () => {
+      const store = useGameSessionStore()
+      const provider = hiddenProvider()
+      store.configureProvider(provider)
+      store.startSession({
+        playlist: hiddenPlaylist,
+        difficulty: 'medium',
+        totalRounds: 20,
+        revealTiming: 'anytime',
+      })
+
+      await store.playNextRound()
+      await store.stopClip()
+      expect(store.state.playedSongs[0]).toMatchObject({ trackId: 'h1', trackDurationMs: 210_000 })
+
+      await store.replayClip()
+      expect(vi.mocked(provider.playClip).mock.calls[0][0].track).toEqual(track('h1', 210_000))
+    })
+
+    it('after a reload keeps skipping the songs that were already played', async () => {
+      const store = useGameSessionStore()
+      store.configureProvider(hiddenProvider())
+      store.startSession({
+        playlist: hiddenPlaylist,
+        difficulty: 'medium',
+        totalRounds: 20,
+        revealTiming: 'anytime',
+      })
+      await store.playNextRound()
+      await store.stopClip()
+      await nextTick()
+
+      setActivePinia(createPinia())
+      const restored = useGameSessionStore()
+      const provider = hiddenProvider()
+      restored.restoreProvider(provider)
+      await restored.playNextRound()
+
+      expect(vi.mocked(provider.playRandomFromPlaylist!).mock.calls[0][0]).toMatchObject({
+        playlistId: 'foreign',
+        excludeTrackIds: ['h1'],
+      })
+    })
+  })
+
   describe('restoring after a reload', () => {
     it('keeps the log in storage and resumes with the remaining tracks', async () => {
       const store = useGameSessionStore()

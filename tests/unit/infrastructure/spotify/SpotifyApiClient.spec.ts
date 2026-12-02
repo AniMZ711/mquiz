@@ -94,13 +94,11 @@ describe('SpotifyApiClient', () => {
   })
 
   it('maps a 403 with reason PREMIUM_REQUIRED to a PREMIUM_REQUIRED MusicProviderError', async () => {
-    const fetchFn = vi
-      .fn<FetchLike>()
-      .mockResolvedValue(
-        jsonResponse(403, {
-          error: { status: 403, message: 'Premium', reason: 'PREMIUM_REQUIRED' },
-        }),
-      )
+    const fetchFn = vi.fn<FetchLike>().mockResolvedValue(
+      jsonResponse(403, {
+        error: { status: 403, message: 'Premium', reason: 'PREMIUM_REQUIRED' },
+      }),
+    )
     const client = new SpotifyApiClient({ getAccessToken: async () => 'token', fetchFn })
 
     await expect(client.loadPlaylist('p1')).rejects.toMatchObject({
@@ -191,5 +189,30 @@ describe('SpotifyApiClient', () => {
 
     await expect(client.loadPlaylist('p1')).resolves.toMatchObject({ id: 'p1' })
     expect(sleep).toHaveBeenCalledWith(2000)
+  })
+
+  it('marks a playlist the user does not own as tracksHidden when Spotify refuses its songs (403)', async () => {
+    const fetchFn = vi.fn<FetchLike>()
+    fetchFn
+      .mockResolvedValueOnce(jsonResponse(200, { id: 'p9', name: 'Someone Else' }))
+      .mockResolvedValueOnce(jsonResponse(403, { error: { status: 403, message: 'Forbidden' } }))
+    const client = new SpotifyApiClient({ getAccessToken: async () => 'token', fetchFn })
+
+    expect(await client.loadPlaylist('p9')).toEqual({
+      id: 'p9',
+      name: 'Someone Else',
+      tracks: [],
+      tracksHidden: true,
+    })
+  })
+
+  it('marks a playlist as tracksHidden when Spotify returns no songs for it', async () => {
+    const fetchFn = vi.fn<FetchLike>()
+    fetchFn
+      .mockResolvedValueOnce(jsonResponse(200, { id: 'p9', name: 'Someone Else' }))
+      .mockResolvedValueOnce(jsonResponse(200, { items: [], next: null }))
+    const client = new SpotifyApiClient({ getAccessToken: async () => 'token', fetchFn })
+
+    expect(await client.loadPlaylist('p9')).toMatchObject({ tracks: [], tracksHidden: true })
   })
 })

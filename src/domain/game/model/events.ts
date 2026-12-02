@@ -8,11 +8,15 @@ export interface SongPlayedPayload {
   artist: string
   startMs: number
   durationMs: number
+  /** Full song length; recorded for songs that are not in the (hidden) track pool. */
+  trackDurationMs?: number
 }
 
 export interface TrackPoolLoadedPayload {
   providerId: string
   tracks: TrackSummary[]
+  /** The playlist's songs are unknown upfront and discovered while playing. */
+  hidden?: boolean
 }
 
 export type ClipReplayMode = 'same' | 'new-segment'

@@ -12,7 +12,8 @@ export interface StartSessionInput {
   playlistName: string
   difficulty: string
   totalRounds: number
-  availableTrackCount: number
+  /** null when the playlist's size is unknown (hidden contents) — the check is skipped. */
+  availableTrackCount: number | null
   revealTiming: string
   /** Defaults to 'random'. */
   clipStart?: string
@@ -35,7 +36,7 @@ export function startSession(input: StartSessionInput): GameEventInput {
   if (!Number.isInteger(input.totalRounds) || input.totalRounds <= 0) {
     throw new ValidationError('totalRounds must be a positive integer')
   }
-  if (input.availableTrackCount < input.totalRounds) {
+  if (input.availableTrackCount !== null && input.availableTrackCount < input.totalRounds) {
     throw new ValidationError(
       `playlist has only ${input.availableTrackCount} tracks, need at least ${input.totalRounds}`,
     )
@@ -52,9 +53,17 @@ export function startSession(input: StartSessionInput): GameEventInput {
   return { type: 'SessionStarted', payload: config }
 }
 
-export function loadTrackPool(providerId: string, tracks: readonly TrackSummary[]): GameEventInput {
+/** Records the session's track pool. A hidden pool has no tracks; songs are discovered while playing. */
+export function loadTrackPool(
+  providerId: string,
+  tracks: readonly TrackSummary[],
+  options: { hidden?: boolean } = {},
+): GameEventInput {
   if (!providerId.trim()) {
     throw new ValidationError('providerId is required')
+  }
+  if (options.hidden) {
+    return { type: 'TrackPoolLoaded', payload: { providerId, tracks: [], hidden: true } }
   }
   if (tracks.length === 0) {
     throw new ValidationError('track pool cannot be empty')
@@ -72,6 +81,7 @@ export interface RecordSongPlayedInput {
   artist: string
   startMs: number
   durationMs: number
+  trackDurationMs?: number
 }
 
 export function recordSongPlayed(input: RecordSongPlayedInput): GameEventInput {

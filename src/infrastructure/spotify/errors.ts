@@ -25,15 +25,26 @@ export function mapHttpStatusToErrorCode(
   return 'PLAYBACK_FAILED'
 }
 
+/** A MusicProviderError that also keeps the HTTP status Spotify answered with. */
+export class SpotifyHttpError extends MusicProviderError {
+  readonly status: number
+
+  constructor(message: string, code: MusicProviderErrorCode, status: number) {
+    super(message, code)
+    this.status = status
+  }
+}
+
 export function spotifyHttpError(
   status: number,
   context: string,
   details: SpotifyErrorDetails = {},
-): MusicProviderError {
+): SpotifyHttpError {
   const suffix = [details.message, details.reason].filter(Boolean).join(' / ')
-  return new MusicProviderError(
+  return new SpotifyHttpError(
     `${context} failed (HTTP ${status}${suffix ? `: ${suffix}` : ''})`,
     mapHttpStatusToErrorCode(status, details),
+    status,
   )
 }
 

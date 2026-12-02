@@ -248,4 +248,103 @@ describe('GameSessionOrchestrator', () => {
 
     expect(emitted.filter((e) => e.type === 'SongPlaybackStopped')).toHaveLength(1)
   })
+
+  describe('hidden playlists', () => {
+    function hiddenProvider(picks: TrackSummary[]) {
+      const provider = fakeMusicProvider()
+      const queue = [...picks]
+      provider.playRandomFromPlaylist = vi.fn(async ({ chooseStartMs }) => {
+        const picked = queue.shift()!
+        return { track: picked, startMs: chooseStartMs(picked) }
+      })
+      return provider
+    }
+
+    it('lets the provider pick the song and records it with its full length', async () => {
+      const provider = hiddenProvider([track('x', 240_000)])
+      const emitted: GameEventInput[] = []
+      const orchestrator = new GameSessionOrchestrator({
+        provider,
+        emit: (input) => emitted.push(input),
+        rng: () => 0,
+        ...fakeScheduler(),
+      })
+      orchestrator.setHiddenPlaylist('p1')
+
+      await orchestrator.playNextRound(1, 8_000, 'beginning')
+
+      expect(provider.playRandomFromPlaylist).toHaveBeenCalledWith(
+        expect.objectContaining({ playlistId: 'p1', excludeTrackIds: [] }),
+      )
+      expect(provider.playClip).not.toHaveBeenCalled()
+      expect(emitted).toEqual([
+        {
+          type: 'SongPlayed',
+          payload: {
+            round: 1,
+            trackId: 'x',
+            title: 'Title x',
+            artist: 'Artist x',
+            startMs: 0,
+            durationMs: 8_000,
+            trackDurationMs: 240_000,
+          },
+        },
+      ])
+    })
+
+    it('tells the provider which songs were already used, including restored ones', async () => {
+      const provider = hiddenProvider([track('b'), track('c')])
+      const orchestrator = new GameSessionOrchestrator({
+        provider,
+        emit: vi.fn(),
+        ...fakeScheduler(),
+      })
+      orchestrator.setHiddenPlaylist('p1', ['a'])
+
+      await orchestrator.playNextRound(2, 8_000)
+      await orchestrator.playNextRound(3, 8_000)
+
+      const calls = vi.mocked(provider.playRandomFromPlaylist!).mock.calls
+      expect(calls[0][0].excludeTrackIds).toEqual(['a'])
+      expect(calls[1][0].excludeTrackIds).toEqual(['a', 'b'])
+      expect(orchestrator.hasTracksRemaining()).toBe(true)
+    })
+
+    it('picks the clip start from the song length the provider reports', async () => {
+      const provider = hiddenProvider([track('x', 200_000)])
+      const orchestrator = new GameSessionOrchestrator({
+        provider,
+        emit: vi.fn(),
+        rng: () => 0.5,
+        clipBufferMs: 5_000,
+        ...fakeScheduler(),
+      })
+      orchestrator.setHiddenPlaylist('p1')
+
+      await orchestrator.playNextRound(1, 8_000)
+
+      const [{ chooseStartMs }] = vi.mocked(provider.playRandomFromPlaylist!).mock.calls[0]
+      expect(chooseStartMs(track('x', 200_000))).toBe(Math.floor(0.5 * (200_000 - 8_000 - 5_000)))
+    })
+
+    it('emits nothing when the provider cannot find a song', async () => {
+      const provider = fakeMusicProvider()
+      provider.playRandomFromPlaylist = vi.fn().mockRejectedValue(new Error('used up'))
+      const emit = vi.fn()
+      const orchestrator = new GameSessionOrchestrator({ provider, emit, ...fakeScheduler() })
+      orchestrator.setHiddenPlaylist('p1')
+
+      await expect(orchestrator.playNextRound(1, 8_000)).rejects.toThrow('used up')
+      expect(emit).not.toHaveBeenCalled()
+    })
+
+    it('refuses a provider that cannot play hidden playlists', () => {
+      const orchestrator = new GameSessionOrchestrator({
+        provider: fakeMusicProvider(),
+        emit: vi.fn(),
+      })
+      expect(() => orchestrator.setHiddenPlaylist('p1')).toThrow()
+    })
+  })
 })

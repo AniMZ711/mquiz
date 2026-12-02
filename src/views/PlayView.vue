@@ -5,6 +5,7 @@ import { useGameSessionStore } from '@/stores/gameSession.store'
 import { useSpotifyAuthStore } from '@/stores/spotifyAuth.store'
 import { createMusicProvider } from '@/infrastructure/createMusicProvider'
 import { DIFFICULTY_CLIP_DURATION_MS, DIFFICULTY_LABELS } from '@/domain/settings/difficulty'
+import { MusicProviderError } from '@/domain/music-provider/MusicProvider'
 import ComicPanel from '@/components/shared/ComicPanel.vue'
 import ConfirmButton from '@/components/shared/ConfirmButton.vue'
 import RoundCounter from '@/components/play/RoundCounter.vue'
@@ -84,8 +85,11 @@ async function run(action: () => Promise<void>, failure: string): Promise<void> 
   busy.value = true
   try {
     await action()
-  } catch {
-    error.value = failure
+  } catch (e) {
+    error.value =
+      e instanceof MusicProviderError && e.code === 'PLAYLIST_EXHAUSTED'
+        ? 'Die Playlist ist durch – alle Songs wurden schon gespielt. Beende das Spiel, um die Auswertung zu sehen.'
+        : failure
   } finally {
     busy.value = false
   }

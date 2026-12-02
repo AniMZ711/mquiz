@@ -12,6 +12,7 @@ export function initialState(): GameSessionState {
     stopReason: null,
     providerId: null,
     trackPool: [],
+    trackPoolHidden: false,
   }
 }
 
@@ -30,6 +31,7 @@ export function reduce(state: GameSessionState, event: GameEvent): GameSessionSt
         ...state,
         providerId: event.payload.providerId,
         trackPool: event.payload.tracks.map((track) => ({ ...track })),
+        trackPoolHidden: event.payload.hidden === true,
       }
 
     case 'SongPlayed':

@@ -1,10 +1,31 @@
-import { MusicProviderError } from '@/domain/music-provider/MusicProvider'
+import { MusicProviderError, type TrackSummary } from '@/domain/music-provider/MusicProvider'
 import { defaultSleep, sendAuthorized, type Sleep } from './http'
-import type { AccessTokenGetter, FetchLike, SpotifyPlayer, SpotifyPlayerInit } from './types'
+import type {
+  AccessTokenGetter,
+  FetchLike,
+  SpotifyPlaybackState,
+  SpotifyPlayer,
+  SpotifyPlayerInit,
+} from './types'
 
 const SDK_SCRIPT_URL = 'https://sdk.scdn.co/spotify-player.js'
-const PLAY_ENDPOINT = 'https://api.spotify.com/v1/me/player/play'
+const PLAYER_ENDPOINT = 'https://api.spotify.com/v1/me/player'
+const PLAY_ENDPOINT = `${PLAYER_ENDPOINT}/play`
 const DEFAULT_CONNECT_TIMEOUT_MS = 20_000
+const DEFAULT_TRACK_WAIT_MS = 8_000
+const TRACK_POLL_INTERVAL_MS = 150
+export const DEFAULT_VOLUME = 0.8
+
+function toTrackSummary(state: SpotifyPlaybackState | null): TrackSummary | null {
+  const track = state?.track_window?.current_track
+  if (!track?.id) return null
+  return {
+    id: track.id,
+    title: track.name,
+    artist: (track.artists ?? []).map((artist) => artist.name).join(', '),
+    durationMs: track.duration_ms || state!.duration,
+  }
+}
 
 export interface SpotifyWebPlaybackClientDeps {
   getAccessToken: AccessTokenGetter
@@ -12,6 +33,8 @@ export interface SpotifyWebPlaybackClientDeps {
   sleep?: Sleep
   playerName?: string
   connectTimeoutMs?: number
+  /** How long to wait for the player to report a new song after a skip/start. */
+  trackWaitMs?: number
   loadScript?: () => Promise<void>
   createPlayer?: (options: SpotifyPlayerInit) => SpotifyPlayer
 }
@@ -57,6 +80,7 @@ export class SpotifyWebPlaybackClient {
   private readonly sleep: Sleep
   private readonly playerName: string
   private readonly connectTimeoutMs: number
+  private readonly trackWaitMs: number
   private readonly loadScript: () => Promise<void>
   private readonly createPlayer: (options: SpotifyPlayerInit) => SpotifyPlayer
 
@@ -69,6 +93,7 @@ export class SpotifyWebPlaybackClient {
     this.sleep = deps.sleep ?? defaultSleep
     this.playerName = deps.playerName ?? 'MQuiz'
     this.connectTimeoutMs = deps.connectTimeoutMs ?? DEFAULT_CONNECT_TIMEOUT_MS
+    this.trackWaitMs = deps.trackWaitMs ?? DEFAULT_TRACK_WAIT_MS
     this.loadScript = deps.loadScript ?? defaultLoadScript
     this.createPlayer = deps.createPlayer ?? defaultCreatePlayer
   }
@@ -88,7 +113,7 @@ export class SpotifyWebPlaybackClient {
         // On failure the SDK emits authentication_error, which rejects connect() below.
         this.getAccessToken().then(callback, () => {})
       },
-      volume: 0.8,
+      volume: DEFAULT_VOLUME,
     })
     this.player = player
 
@@ -144,24 +169,103 @@ export class SpotifyWebPlaybackClient {
   }
 
   async playAt(trackUri: string, positionMs: number): Promise<void> {
-    const deviceId = this.deviceId
-    if (!deviceId) {
-      throw new MusicProviderError('Spotify-Gerät ist noch nicht bereit', 'DEVICE_NOT_READY')
-    }
-    await sendAuthorized(
-      { fetchFn: this.fetchFn, getAccessToken: this.getAccessToken, sleep: this.sleep },
-      `${PLAY_ENDPOINT}?device_id=${encodeURIComponent(deviceId)}`,
-      {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ uris: [trackUri], position_ms: positionMs }),
-      },
+    await this.sendPlayerRequest(
+      PLAY_ENDPOINT,
+      { uris: [trackUri], position_ms: positionMs },
       'Spotify-Wiedergabestart',
+    )
+  }
+
+  /** Starts a whole playlist/album (`spotify:playlist:…`) on this device. */
+  async playContext(contextUri: string): Promise<void> {
+    await this.sendPlayerRequest(
+      PLAY_ENDPOINT,
+      { context_uri: contextUri },
+      'Spotify-Playlist-Wiedergabe',
+    )
+  }
+
+  async setShuffle(enabled: boolean): Promise<void> {
+    await this.sendPlayerRequest(
+      `${PLAYER_ENDPOINT}/shuffle`,
+      null,
+      'Spotify-Zufallswiedergabe',
+      `state=${enabled}`,
     )
   }
 
   async pause(): Promise<void> {
     await this.player?.pause()
+  }
+
+  async resume(): Promise<void> {
+    await this.requirePlayer().resume()
+  }
+
+  async seek(positionMs: number): Promise<void> {
+    await this.requirePlayer().seek(positionMs)
+  }
+
+  async nextTrack(): Promise<void> {
+    await this.requirePlayer().nextTrack()
+  }
+
+  async setVolume(volume: number): Promise<void> {
+    await this.requirePlayer().setVolume(volume)
+  }
+
+  /** The song the player currently has loaded, if any. */
+  async currentTrack(): Promise<TrackSummary | null> {
+    return toTrackSummary(await this.requirePlayer().getCurrentState())
+  }
+
+  /**
+   * Resolves with the player's song once it differs from `previousTrackId`
+   * (pass null to accept any song). Throws if nothing changes in time.
+   */
+  async waitForTrackChange(previousTrackId: string | null): Promise<TrackSummary> {
+    const player = this.requirePlayer()
+    const deadline = Date.now() + this.trackWaitMs
+    for (;;) {
+      const track = toTrackSummary(await player.getCurrentState())
+      if (track && track.id !== previousTrackId) return track
+      if (Date.now() >= deadline) {
+        throw new MusicProviderError('Spotify hat keinen neuen Song gestartet', 'PLAYBACK_FAILED')
+      }
+      await this.sleep(TRACK_POLL_INTERVAL_MS)
+    }
+  }
+
+  private requirePlayer(): SpotifyPlayer {
+    if (!this.player) {
+      throw new MusicProviderError('Spotify-Player ist nicht verbunden', 'DEVICE_NOT_READY')
+    }
+    return this.player
+  }
+
+  private async sendPlayerRequest(
+    endpoint: string,
+    body: unknown,
+    context: string,
+    query = '',
+  ): Promise<void> {
+    const deviceId = this.deviceId
+    if (!deviceId) {
+      throw new MusicProviderError('Spotify-Gerät ist noch nicht bereit', 'DEVICE_NOT_READY')
+    }
+    const params = `device_id=${encodeURIComponent(deviceId)}${query ? `&${query}` : ''}`
+    await sendAuthorized(
+      { fetchFn: this.fetchFn, getAccessToken: this.getAccessToken, sleep: this.sleep },
+      `${endpoint}?${params}`,
+      body === null
+        ? { method: 'PUT' }
+        : {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body),
+          },
+      context,
+    )
   }
 
   disconnect(): void {

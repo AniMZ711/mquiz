@@ -84,6 +84,12 @@ describe('startSession', () => {
       ValidationError,
     )
   })
+
+  it('skips the size check when the playlist size is unknown', () => {
+    expect(() =>
+      startSession({ ...validInput, totalRounds: 30, availableTrackCount: null }),
+    ).not.toThrow()
+  })
 })
 
 describe('recordSongPlayed', () => {
@@ -165,6 +171,13 @@ describe('loadTrackPool', () => {
   it('rejects a missing provider id or an empty pool', () => {
     expect(() => loadTrackPool(' ', tracks)).toThrow(ValidationError)
     expect(() => loadTrackPool('fake', [])).toThrow(ValidationError)
+  })
+
+  it('builds an empty, hidden pool for playlists whose songs are unknown', () => {
+    expect(loadTrackPool('fake', [], { hidden: true })).toEqual({
+      type: 'TrackPoolLoaded',
+      payload: { providerId: 'fake', tracks: [], hidden: true },
+    })
   })
 })
 

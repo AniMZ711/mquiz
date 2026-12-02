@@ -1,3 +1,4 @@
+/// <reference types="node" />
 /**
  * Vercel Routing Middleware: HTTP Basic Auth guard for the whole site.
  * Credentials come from the BASIC_AUTH_USER / BASIC_AUTH_PASSWORD env vars

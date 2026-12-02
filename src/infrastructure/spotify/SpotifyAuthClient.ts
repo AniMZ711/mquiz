@@ -1,5 +1,10 @@
 import { MusicProviderError } from '@/domain/music-provider/MusicProvider'
-import type { FetchLike, SpotifyTokenResponse, StoredSpotifyToken } from './types'
+import type {
+  AccessTokenOptions,
+  FetchLike,
+  SpotifyTokenResponse,
+  StoredSpotifyToken,
+} from './types'
 
 const AUTH_BASE = 'https://accounts.spotify.com'
 const TOKEN_STORAGE_KEY = 'mquiz.spotifyAuth.token.v1'
@@ -38,6 +43,10 @@ export class SpotifyAuthClient {
   private readonly fetchFn: FetchLike
   private readonly cryptoObj: Crypto
   private readonly storage: Storage
+  /** Shared by all concurrent callers: Spotify rotates refresh tokens, so refreshing twice
+   * with the same refresh token makes the second request fail. */
+  private refreshInFlight: Promise<string> | null = null
+  private readonly sessionLostListeners = new Set<() => void>()
 
   constructor(config: SpotifyAuthConfig, deps: SpotifyAuthDeps = {}) {
     this.config = config
@@ -103,18 +112,82 @@ export class SpotifyAuthClient {
     this.storage.removeItem(TOKEN_STORAGE_KEY)
   }
 
-  /** Returns a valid access token, refreshing first if it's close to expiring. */
-  async getAccessToken(): Promise<string> {
+  /** Notified when the stored login became unusable (refresh token rejected) and was cleared. */
+  onSessionLost(listener: () => void): () => void {
+    this.sessionLostListeners.add(listener)
+    return () => this.sessionLostListeners.delete(listener)
+  }
+
+  /**
+   * Returns a valid access token, refreshing first if it's close to expiring
+   * (or when `forceRefresh` is set, e.g. after the API answered 401).
+   */
+  async getAccessToken(options: AccessTokenOptions = {}): Promise<string> {
     const stored = this.loadStoredToken()
     if (!stored) {
       throw new MusicProviderError('Nicht bei Spotify angemeldet', 'AUTH_REQUIRED')
     }
-    if (Date.now() < stored.expiresAt - REFRESH_MARGIN_MS) {
+    if (!options.forceRefresh && Date.now() < stored.expiresAt - REFRESH_MARGIN_MS) {
       return stored.accessToken
     }
-    const refreshed = await this.refreshAccessToken(stored.refreshToken)
-    this.storeToken(refreshed)
-    return refreshed.access_token
+    this.refreshInFlight ??= this.refresh(stored).finally(() => {
+      this.refreshInFlight = null
+    })
+    return this.refreshInFlight
+  }
+
+  private async refresh(stored: StoredSpotifyToken): Promise<string> {
+    if (!stored.refreshToken) {
+      this.clearLostSession()
+      throw new MusicProviderError('Spotify-Sitzung abgelaufen', 'AUTH_REQUIRED')
+    }
+
+    let response: Response
+    try {
+      response = await this.fetchFn(`${AUTH_BASE}/api/token`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({
+          grant_type: 'refresh_token',
+          refresh_token: stored.refreshToken,
+          client_id: this.config.clientId,
+        }),
+      })
+    } catch {
+      // Network hiccup: keep the login, the caller may retry later.
+      throw new MusicProviderError('Spotify nicht erreichbar', 'PLAYBACK_FAILED')
+    }
+
+    if (response.ok) {
+      const token = (await response.json()) as SpotifyTokenResponse
+      this.storeToken(token)
+      return token.access_token
+    }
+
+    // Another tab may have rotated the refresh token in the meantime — use its result.
+    const current = this.loadStoredToken()
+    if (
+      current &&
+      current.refreshToken !== stored.refreshToken &&
+      Date.now() < current.expiresAt - REFRESH_MARGIN_MS
+    ) {
+      return current.accessToken
+    }
+
+    if (response.status === 400 || response.status === 401) {
+      // invalid_grant: refresh token revoked/expired — only a new login helps.
+      this.clearLostSession()
+      throw new MusicProviderError('Spotify-Sitzung abgelaufen', 'AUTH_REQUIRED')
+    }
+    throw new MusicProviderError(
+      `Spotify-Token-Erneuerung fehlgeschlagen (HTTP ${response.status})`,
+      'PLAYBACK_FAILED',
+    )
+  }
+
+  private clearLostSession(): void {
+    this.storage.removeItem(TOKEN_STORAGE_KEY)
+    for (const listener of this.sessionLostListeners) listener()
   }
 
   private generateCodeVerifier(): string {
@@ -139,16 +212,6 @@ export class SpotifyAuthClient {
         redirect_uri: this.config.redirectUri,
         client_id: this.config.clientId,
         code_verifier: verifier,
-      }),
-    )
-  }
-
-  private async refreshAccessToken(refreshToken: string): Promise<SpotifyTokenResponse> {
-    return this.postToken(
-      new URLSearchParams({
-        grant_type: 'refresh_token',
-        refresh_token: refreshToken,
-        client_id: this.config.clientId,
       }),
     )
   }
@@ -179,7 +242,19 @@ export class SpotifyAuthClient {
     const raw = this.storage.getItem(TOKEN_STORAGE_KEY)
     if (!raw) return null
     try {
-      return JSON.parse(raw) as StoredSpotifyToken
+      const parsed = JSON.parse(raw) as Partial<StoredSpotifyToken> | null
+      if (
+        !parsed ||
+        typeof parsed.accessToken !== 'string' ||
+        typeof parsed.expiresAt !== 'number'
+      ) {
+        return null
+      }
+      return {
+        accessToken: parsed.accessToken,
+        refreshToken: typeof parsed.refreshToken === 'string' ? parsed.refreshToken : '',
+        expiresAt: parsed.expiresAt,
+      }
     } catch {
       return null
     }

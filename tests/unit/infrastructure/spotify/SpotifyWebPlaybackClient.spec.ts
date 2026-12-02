@@ -126,7 +126,9 @@ describe('SpotifyWebPlaybackClient', () => {
 
   it('playAt maps a non-ok response to a MusicProviderError', async () => {
     const player = fakePlayer()
-    const fetchFn = vi.fn<FetchLike>().mockResolvedValue(jsonResponse(403))
+    const fetchFn = vi
+      .fn<FetchLike>()
+      .mockResolvedValue(jsonResponse(403, { error: { status: 403, reason: 'PREMIUM_REQUIRED' } }))
     const client = new SpotifyWebPlaybackClient({
       getAccessToken: async () => 'token',
       fetchFn,
@@ -176,5 +178,104 @@ describe('SpotifyWebPlaybackClient', () => {
 
     expect(player.disconnect).toHaveBeenCalledTimes(1)
     expect(client.isConnected()).toBe(false)
+  })
+
+  it('connect() disconnects a previous player before creating a new one', async () => {
+    const first = fakePlayer()
+    const second = fakePlayer()
+    const players = [first, second]
+    const client = new SpotifyWebPlaybackClient({
+      getAccessToken: async () => 'token',
+      loadScript: async () => {},
+      createPlayer: () => {
+        const player = players.shift()!
+        queueMicrotask(() => player.emitReady('device'))
+        return player
+      },
+    })
+
+    await client.connect()
+    await client.connect()
+
+    expect(first.disconnect).toHaveBeenCalledTimes(1)
+    expect(second.disconnect).not.toHaveBeenCalled()
+  })
+
+  it('connect() rejects and cleans up on an SDK authentication_error', async () => {
+    const player = fakePlayer()
+    const listeners = new Map<string, (event: { message: string }) => void>()
+    player.addListener = vi.fn((event: string, callback: (...args: unknown[]) => void) => {
+      listeners.set(event, callback as (event: { message: string }) => void)
+    }) as SpotifyPlayer['addListener']
+    const client = new SpotifyWebPlaybackClient({
+      getAccessToken: async () => 'token',
+      loadScript: async () => {},
+      createPlayer: () => {
+        queueMicrotask(() => listeners.get('authentication_error')?.({ message: 'bad token' }))
+        return player
+      },
+    })
+
+    await expect(client.connect()).rejects.toMatchObject({ code: 'AUTH_REQUIRED' })
+    expect(player.disconnect).toHaveBeenCalled()
+    expect(client.isConnected()).toBe(false)
+  })
+
+  it('connect() times out instead of hanging when the player never becomes ready', async () => {
+    const player = fakePlayer()
+    const client = new SpotifyWebPlaybackClient({
+      getAccessToken: async () => 'token',
+      loadScript: async () => {},
+      createPlayer: () => player,
+      connectTimeoutMs: 5,
+    })
+
+    await expect(client.connect()).rejects.toMatchObject({ code: 'DEVICE_NOT_READY' })
+    expect(client.isConnected()).toBe(false)
+  })
+
+  it('getOAuthToken swallows token errors instead of leaving an unhandled rejection', async () => {
+    const player = fakePlayer()
+    let capturedOptions: { getOAuthToken: (cb: (token: string) => void) => void } | null = null
+    const callback = vi.fn()
+    const client = new SpotifyWebPlaybackClient({
+      getAccessToken: () => Promise.reject(new Error('no token')),
+      loadScript: async () => {},
+      createPlayer: (options) => {
+        capturedOptions = options
+        queueMicrotask(() => player.emitReady('device-1'))
+        return player
+      },
+    })
+    await client.connect()
+
+    capturedOptions!.getOAuthToken(callback)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    expect(callback).not.toHaveBeenCalled()
+  })
+
+  it('playAt retries once with a forced token refresh after a 401', async () => {
+    const player = fakePlayer()
+    const fetchFn = vi
+      .fn<FetchLike>()
+      .mockResolvedValueOnce(jsonResponse(401))
+      .mockResolvedValueOnce(jsonResponse(204))
+    const getAccessToken = vi.fn().mockResolvedValue('token')
+    const client = new SpotifyWebPlaybackClient({
+      getAccessToken,
+      fetchFn,
+      loadScript: async () => {},
+      createPlayer: () => {
+        queueMicrotask(() => player.emitReady('device-1'))
+        return player
+      },
+    })
+    await client.connect()
+
+    await client.playAt('spotify:track:xyz', 0)
+
+    expect(fetchFn).toHaveBeenCalledTimes(2)
+    expect(getAccessToken).toHaveBeenLastCalledWith({ forceRefresh: true })
   })
 })

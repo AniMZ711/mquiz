@@ -1,49 +1,61 @@
 import type { PlaylistSummary, TrackSummary } from '@/domain/music-provider/MusicProvider'
-import { spotifyHttpError } from './errors'
-import type { FetchLike, SpotifyPaginatedTracksResponse, SpotifyPlaylistMeta } from './types'
+import { defaultSleep, sendAuthorized, type Sleep } from './http'
+import type {
+  AccessTokenGetter,
+  FetchLike,
+  SpotifyPaginatedTracksResponse,
+  SpotifyPlaylistMeta,
+} from './types'
 
 const API_BASE = 'https://api.spotify.com/v1'
 const PAGE_SIZE = 100
 
 export interface SpotifyApiClientDeps {
-  getAccessToken: () => Promise<string>
+  getAccessToken: AccessTokenGetter
   fetchFn?: FetchLike
+  sleep?: Sleep
 }
 
 /** Reads playlist metadata/tracks from the Spotify Web API, paginating as needed. */
 export class SpotifyApiClient {
-  private readonly getAccessToken: () => Promise<string>
+  private readonly getAccessToken: AccessTokenGetter
   private readonly fetchFn: FetchLike
+  private readonly sleep: Sleep
 
   constructor(deps: SpotifyApiClientDeps) {
     this.getAccessToken = deps.getAccessToken
     this.fetchFn = deps.fetchFn ?? globalThis.fetch.bind(globalThis)
+    this.sleep = deps.sleep ?? defaultSleep
   }
 
   async loadPlaylist(playlistId: string): Promise<PlaylistSummary> {
+    const id = encodeURIComponent(playlistId)
     const meta = await this.getJson<SpotifyPlaylistMeta>(
-      `${API_BASE}/playlists/${playlistId}?fields=id,name`,
+      `${API_BASE}/playlists/${id}?fields=id,name`,
     )
-    const tracks = await this.loadAllTracks(playlistId)
+    const tracks = await this.loadAllTracks(id)
     return { id: meta.id, name: meta.name, tracks }
   }
 
   private async loadAllTracks(playlistId: string): Promise<TrackSummary[]> {
     const tracks: TrackSummary[] = []
+    // market=from_token makes Spotify report `is_playable` for the logged-in user's country,
+    // so region-locked/removed tracks never reach the game (they fail with 403 on play).
     let url: string | null =
-      `${API_BASE}/playlists/${playlistId}/items?limit=${PAGE_SIZE}`
+      `${API_BASE}/playlists/${playlistId}/items?limit=${PAGE_SIZE}&market=from_token`
 
     while (url) {
       const page: SpotifyPaginatedTracksResponse =
         await this.getJson<SpotifyPaginatedTracksResponse>(url)
-      for (const item of page.items) {
+      for (const item of page.items ?? []) {
         // Feb 2026 API renamed `track` → `item`; accept both for safety.
-        const track = item.item ?? item.track
+        const track = item?.item ?? item?.track
         if (!track || track.is_local || !track.id) continue
+        if (track.is_playable === false) continue
         tracks.push({
           id: track.id,
           title: track.name,
-          artist: track.artists.map((artist) => artist.name).join(', '),
+          artist: (track.artists ?? []).map((artist) => artist.name).join(', '),
           durationMs: track.duration_ms,
         })
       }
@@ -53,11 +65,12 @@ export class SpotifyApiClient {
   }
 
   private async getJson<T>(url: string): Promise<T> {
-    const token = await this.getAccessToken()
-    const response = await this.fetchFn(url, { headers: { Authorization: `Bearer ${token}` } })
-    if (!response.ok) {
-      throw spotifyHttpError(response.status, 'Spotify-Playlist-Abfrage')
-    }
+    const response = await sendAuthorized(
+      { fetchFn: this.fetchFn, getAccessToken: this.getAccessToken, sleep: this.sleep },
+      url,
+      {},
+      'Spotify-Playlist-Abfrage',
+    )
     return (await response.json()) as T
   }
 }

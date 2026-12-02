@@ -61,6 +61,15 @@ export const useGameSessionStore = defineStore('gameSession', () => {
 
   /** Must be called once a MusicProvider (Demo or Spotify) has been chosen, before startSession. */
   function configureProvider(musicProvider: MusicProvider): void {
+    // Release the previous provider's connection (e.g. its Spotify player device) so old
+    // players don't keep running and racing the new one for token refreshes.
+    if (provider.value && provider.value !== musicProvider) {
+      try {
+        provider.value.dispose()
+      } catch {
+        // A failing teardown must never block starting the next game.
+      }
+    }
     provider.value = musicProvider
     providerReady.value = true
     orchestrator.value = new GameSessionOrchestrator({ provider: musicProvider, emit: append })

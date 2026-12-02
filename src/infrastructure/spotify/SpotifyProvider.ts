@@ -7,6 +7,7 @@ import type {
 import type { SpotifyAuthClient } from './SpotifyAuthClient'
 import { SpotifyApiClient } from './SpotifyApiClient'
 import { SpotifyWebPlaybackClient } from './SpotifyWebPlaybackClient'
+import type { AccessTokenGetter } from './types'
 
 type Handler<K extends keyof MusicProviderEventMap> = MusicProviderEventMap[K]
 
@@ -40,7 +41,7 @@ export class SpotifyProvider implements MusicProvider {
       window.location.assign(await this.auth.buildAuthorizeUrl())
       return
     }
-    if (!this.deviceConnected) {
+    if (!this.deviceConnected || !this.playback.isConnected()) {
       await this.playback.connect()
       await this.playback.activateElement()
       this.deviceConnected = true
@@ -65,6 +66,14 @@ export class SpotifyProvider implements MusicProvider {
     for (const handler of this.listeners.playbackStopped) handler()
   }
 
+  dispose(): void {
+    this.playback.disconnect()
+    this.deviceConnected = false
+    this.listeners.playbackStarted.clear()
+    this.listeners.playbackStopped.clear()
+    this.listeners.error.clear()
+  }
+
   on<K extends keyof MusicProviderEventMap>(event: K, handler: MusicProviderEventMap[K]): void {
     this.listeners[event].add(handler as never)
   }
@@ -75,7 +84,7 @@ export class SpotifyProvider implements MusicProvider {
 }
 
 export function createSpotifyProvider(auth: SpotifyAuthClient): SpotifyProvider {
-  const getAccessToken = () => auth.getAccessToken()
+  const getAccessToken: AccessTokenGetter = (options) => auth.getAccessToken(options)
   const api = new SpotifyApiClient({ getAccessToken })
   const playback = new SpotifyWebPlaybackClient({ getAccessToken })
   return new SpotifyProvider(auth, api, playback)

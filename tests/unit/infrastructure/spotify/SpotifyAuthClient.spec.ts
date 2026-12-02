@@ -173,6 +173,101 @@ describe('SpotifyAuthClient', () => {
     })
   })
 
+  describe('getAccessToken refresh robustness', () => {
+    const TOKEN_KEY = 'mquiz.spotifyAuth.token.v1'
+
+    function storeExpiring(refreshToken = 'r1') {
+      storage.setItem(
+        TOKEN_KEY,
+        JSON.stringify({ accessToken: 'old', refreshToken, expiresAt: Date.now() + 1000 }),
+      )
+    }
+
+    const refreshed = (accessToken: string, refreshToken?: string) =>
+      jsonResponse(200, {
+        access_token: accessToken,
+        token_type: 'Bearer',
+        scope: '',
+        expires_in: 3600,
+        refresh_token: refreshToken,
+      })
+
+    it('shares one refresh between concurrent callers', async () => {
+      storeExpiring()
+      fetchFn.mockResolvedValueOnce(refreshed('new-token', 'r2'))
+      const client = new SpotifyAuthClient(config, { storage, fetchFn })
+
+      const tokens = await Promise.all([
+        client.getAccessToken(),
+        client.getAccessToken(),
+        client.getAccessToken(),
+      ])
+
+      expect(tokens).toEqual(['new-token', 'new-token', 'new-token'])
+      expect(fetchFn).toHaveBeenCalledTimes(1)
+      expect(JSON.parse(storage.getItem(TOKEN_KEY)!).refreshToken).toBe('r2')
+    })
+
+    it('refreshes a still-fresh token when forceRefresh is set', async () => {
+      storage.setItem(
+        TOKEN_KEY,
+        JSON.stringify({ accessToken: 'fresh', refreshToken: 'r1', expiresAt: Date.now() + 3.6e6 }),
+      )
+      fetchFn.mockResolvedValueOnce(refreshed('forced'))
+      const client = new SpotifyAuthClient(config, { storage, fetchFn })
+
+      await expect(client.getAccessToken({ forceRefresh: true })).resolves.toBe('forced')
+    })
+
+    it('clears the login and notifies listeners when the refresh token is rejected', async () => {
+      storeExpiring()
+      fetchFn.mockResolvedValueOnce(jsonResponse(400, { error: 'invalid_grant' }))
+      const client = new SpotifyAuthClient(config, { storage, fetchFn })
+      const onLost = vi.fn()
+      client.onSessionLost(onLost)
+
+      await expect(client.getAccessToken()).rejects.toMatchObject({ code: 'AUTH_REQUIRED' })
+      expect(client.isAuthenticated()).toBe(false)
+      expect(onLost).toHaveBeenCalledTimes(1)
+    })
+
+    it('uses a token another tab refreshed meanwhile instead of logging out', async () => {
+      storeExpiring('r1')
+      fetchFn.mockImplementationOnce(async () => {
+        // Simulate the other tab winning the race and storing a rotated token.
+        storage.setItem(
+          TOKEN_KEY,
+          JSON.stringify({
+            accessToken: 'other-tab-token',
+            refreshToken: 'r2',
+            expiresAt: Date.now() + 3.6e6,
+          }),
+        )
+        return jsonResponse(400, { error: 'invalid_grant' })
+      })
+      const client = new SpotifyAuthClient(config, { storage, fetchFn })
+
+      await expect(client.getAccessToken()).resolves.toBe('other-tab-token')
+      expect(client.isAuthenticated()).toBe(true)
+    })
+
+    it('keeps the login on a network error during refresh', async () => {
+      storeExpiring()
+      fetchFn.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      const client = new SpotifyAuthClient(config, { storage, fetchFn })
+
+      await expect(client.getAccessToken()).rejects.toMatchObject({ code: 'PLAYBACK_FAILED' })
+      expect(client.isAuthenticated()).toBe(true)
+    })
+
+    it('treats corrupt stored token data as logged out', () => {
+      storage.setItem(TOKEN_KEY, JSON.stringify({ foo: 'bar' }))
+      const client = new SpotifyAuthClient(config, { storage, fetchFn })
+
+      expect(client.isAuthenticated()).toBe(false)
+    })
+  })
+
   describe('logout', () => {
     it('clears the stored token', () => {
       storage.setItem(

@@ -4,6 +4,8 @@ import { SpotifyAuthClient } from '@/infrastructure/spotify/SpotifyAuthClient'
 
 const SPOTIFY_SCOPES = [
   'streaming',
+  'user-modify-playback-state',
+  'user-read-playback-state',
   'user-read-email',
   'user-read-private',
   'playlist-read-private',
@@ -20,6 +22,10 @@ export const useSpotifyAuthStore = defineStore('spotifyAuth', () => {
 
   const isConfigured = client !== null
   const isAuthenticated = ref(client?.isAuthenticated() ?? false)
+  // The refresh token was rejected and the login cleared: show the login button again.
+  client?.onSessionLost(() => {
+    isAuthenticated.value = false
+  })
 
   async function login(): Promise<void> {
     if (!client) throw new Error('VITE_SPOTIFY_CLIENT_ID ist nicht gesetzt')

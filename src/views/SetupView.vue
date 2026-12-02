@@ -9,7 +9,7 @@ import { PlaylistInputError, parsePlaylistReference } from '@/domain/settings/pl
 import { FakeMusicProvider } from '@examples/fake-music-provider/FakeMusicProvider'
 import { createSpotifyProvider } from '@/infrastructure/spotify/SpotifyProvider'
 import { DIFFICULTY_LABELS } from '@/domain/settings/difficulty'
-import type { MusicProvider } from '@/domain/music-provider/MusicProvider'
+import { MusicProviderError, type MusicProvider } from '@/domain/music-provider/MusicProvider'
 import ComicPanel from '@/components/shared/ComicPanel.vue'
 import ComicButton from '@/components/shared/ComicButton.vue'
 import PlaylistInput from '@/components/setup/PlaylistInput.vue'
@@ -36,8 +36,9 @@ const canStart = (): boolean => settings.form.providerId === 'demo' || spotifyAu
 async function start(): Promise<void> {
   error.value = null
   starting.value = true
+  let provider: MusicProvider | null = null
+  let handedOver = false
   try {
-    let provider: MusicProvider
     let playlistRef: string
 
     if (settings.form.providerId === 'spotify') {
@@ -58,6 +59,7 @@ async function start(): Promise<void> {
     const playlist = await provider.loadPlaylist(playlistRef)
 
     gameSession.configureProvider(provider)
+    handedOver = true
     gameSession.startSession({
       playlist: { ...playlist, name: settings.form.playlistName || playlist.name },
       difficulty: settings.form.difficulty,
@@ -69,11 +71,31 @@ async function start(): Promise<void> {
   } catch (e) {
     if (e instanceof ValidationError || e instanceof PlaylistInputError) {
       error.value = e.message
+    } else if (e instanceof MusicProviderError) {
+      error.value = providerErrorMessage(e)
     } else {
       error.value = 'Start fehlgeschlagen. Bitte erneut versuchen.'
     }
   } finally {
+    // A provider that never made it into the session (e.g. the playlist failed to load)
+    // must release its Spotify player, or every retry leaves another one running.
+    if (provider && !handedOver) provider.dispose()
     starting.value = false
+  }
+}
+
+function providerErrorMessage(e: MusicProviderError): string {
+  switch (e.code) {
+    case 'AUTH_REQUIRED':
+      return 'Spotify-Sitzung abgelaufen. Bitte erneut mit Spotify anmelden.'
+    case 'PREMIUM_REQUIRED':
+      return 'Für die Wiedergabe wird ein Spotify-Premium-Konto benötigt.'
+    case 'NOT_FOUND':
+      return 'Playlist nicht gefunden. Ist der Link richtig und die Playlist öffentlich?'
+    case 'DEVICE_NOT_READY':
+      return 'Spotify-Player konnte nicht gestartet werden. Bitte Seite neu laden.'
+    default:
+      return 'Spotify-Anfrage fehlgeschlagen. Bitte erneut versuchen.'
   }
 }
 </script>

@@ -15,6 +15,7 @@ function fakeMusicProvider(): MusicProvider {
     loadPlaylist: vi.fn(),
     playClip: vi.fn().mockResolvedValue(undefined),
     stop: vi.fn().mockResolvedValue(undefined),
+    dispose: vi.fn(),
     on: vi.fn(),
     off: vi.fn(),
   }

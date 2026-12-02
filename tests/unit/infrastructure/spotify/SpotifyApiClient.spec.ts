@@ -93,8 +93,14 @@ describe('SpotifyApiClient', () => {
     }
   })
 
-  it('maps a 403 response to a PREMIUM_REQUIRED MusicProviderError', async () => {
-    const fetchFn = vi.fn<FetchLike>().mockResolvedValue(jsonResponse(403, {}))
+  it('maps a 403 with reason PREMIUM_REQUIRED to a PREMIUM_REQUIRED MusicProviderError', async () => {
+    const fetchFn = vi
+      .fn<FetchLike>()
+      .mockResolvedValue(
+        jsonResponse(403, {
+          error: { status: 403, message: 'Premium', reason: 'PREMIUM_REQUIRED' },
+        }),
+      )
     const client = new SpotifyApiClient({ getAccessToken: async () => 'token', fetchFn })
 
     await expect(client.loadPlaylist('p1')).rejects.toMatchObject({
@@ -109,5 +115,81 @@ describe('SpotifyApiClient', () => {
     await expect(client.loadPlaylist('missing')).rejects.toMatchObject({
       code: 'NOT_FOUND',
     } satisfies Partial<MusicProviderError>)
+  })
+
+  it("maps any other 403 to PLAYBACK_FAILED and keeps Spotify's message", async () => {
+    const fetchFn = vi
+      .fn<FetchLike>()
+      .mockResolvedValue(
+        jsonResponse(403, { error: { status: 403, message: 'Restriction violated' } }),
+      )
+    const client = new SpotifyApiClient({ getAccessToken: async () => 'token', fetchFn })
+
+    await expect(client.loadPlaylist('p1')).rejects.toMatchObject({
+      code: 'PLAYBACK_FAILED',
+      message: expect.stringContaining('Restriction violated'),
+    })
+  })
+
+  it("requests tracks for the user's market and drops unplayable ones", async () => {
+    const fetchFn = vi.fn<FetchLike>()
+    const blocked = track('t2', 'Blocked')
+    ;(blocked.track as { is_playable?: boolean }).is_playable = false
+    fetchFn
+      .mockResolvedValueOnce(jsonResponse(200, { id: 'p1', name: 'Mix' }))
+      .mockResolvedValueOnce(
+        jsonResponse(200, { items: [track('t1', 'Song A'), blocked], next: null }),
+      )
+    const client = new SpotifyApiClient({ getAccessToken: async () => 'token', fetchFn })
+
+    const playlist = await client.loadPlaylist('p1')
+
+    expect(fetchFn.mock.calls[1][0]).toContain('market=from_token')
+    expect(playlist.tracks.map((t) => t.id)).toEqual(['t1'])
+  })
+
+  it('on 401 forces one token refresh and retries the request', async () => {
+    const fetchFn = vi.fn<FetchLike>()
+    fetchFn
+      .mockResolvedValueOnce(jsonResponse(401, { error: { status: 401 } }))
+      .mockResolvedValueOnce(jsonResponse(200, { id: 'p1', name: 'Mix' }))
+      .mockResolvedValueOnce(jsonResponse(200, { items: [], next: null }))
+    const getAccessToken = vi
+      .fn()
+      .mockResolvedValueOnce('stale-token')
+      .mockResolvedValue('fresh-token')
+    const client = new SpotifyApiClient({ getAccessToken, fetchFn })
+
+    await expect(client.loadPlaylist('p1')).resolves.toMatchObject({ id: 'p1' })
+    expect(getAccessToken).toHaveBeenNthCalledWith(2, { forceRefresh: true })
+    const [, retryOptions] = fetchFn.mock.calls[1] as [string, RequestInit]
+    expect((retryOptions.headers as Record<string, string>).Authorization).toBe(
+      'Bearer fresh-token',
+    )
+  })
+
+  it('gives up with AUTH_REQUIRED when the API still answers 401 after a refresh', async () => {
+    const fetchFn = vi.fn<FetchLike>().mockResolvedValue(jsonResponse(401, {}))
+    const client = new SpotifyApiClient({ getAccessToken: async () => 'token', fetchFn })
+
+    await expect(client.loadPlaylist('p1')).rejects.toMatchObject({ code: 'AUTH_REQUIRED' })
+    expect(fetchFn).toHaveBeenCalledTimes(2)
+  })
+
+  it('waits and retries on 429 rate limiting', async () => {
+    const rateLimited = {
+      ...jsonResponse(429, {}),
+      headers: new Headers({ 'Retry-After': '2' }),
+    } as Response
+    const fetchFn = vi.fn<FetchLike>()
+    fetchFn
+      .mockResolvedValueOnce(rateLimited)
+      .mockResolvedValueOnce(jsonResponse(200, { id: 'p1', name: 'Mix' }))
+      .mockResolvedValueOnce(jsonResponse(200, { items: [], next: null }))
+    const sleep = vi.fn().mockResolvedValue(undefined)
+    const client = new SpotifyApiClient({ getAccessToken: async () => 'token', fetchFn, sleep })
+
+    await expect(client.loadPlaylist('p1')).resolves.toMatchObject({ id: 'p1' })
+    expect(sleep).toHaveBeenCalledWith(2000)
   })
 })

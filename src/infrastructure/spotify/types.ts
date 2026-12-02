@@ -1,6 +1,13 @@
 /** Non-overloaded fetch shape — easier to match structurally against vi.fn() mocks than `typeof fetch`. */
 export type FetchLike = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>
 
+export interface AccessTokenOptions {
+  /** Ignore the cached token and refresh now (e.g. after the API answered 401). */
+  forceRefresh?: boolean
+}
+
+export type AccessTokenGetter = (options?: AccessTokenOptions) => Promise<string>
+
 export interface SpotifyTokenResponse {
   access_token: string
   token_type: string
@@ -24,6 +31,8 @@ export interface SpotifyTrack {
   name: string
   duration_ms: number
   is_local: boolean
+  /** Only present when the request passes `market` (we use `from_token`). */
+  is_playable?: boolean
   artists: SpotifyArtist[]
 }
 
@@ -58,7 +67,14 @@ export interface SpotifyPlayer {
   disconnect(): void
   activateElement(): Promise<void>
   pause(): Promise<void>
-  addListener(event: 'ready', callback: (event: SpotifyPlayerReadyEvent) => void): void
+  addListener(
+    event: 'ready' | 'not_ready',
+    callback: (event: SpotifyPlayerReadyEvent) => void,
+  ): void
+  addListener(
+    event: 'initialization_error' | 'authentication_error' | 'account_error',
+    callback: (event: { message: string }) => void,
+  ): void
   addListener(event: string, callback: (...args: unknown[]) => void): void
 }
 

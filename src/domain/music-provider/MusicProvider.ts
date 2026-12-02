@@ -47,6 +47,8 @@ export interface MusicProvider {
   loadPlaylist(playlistRef: string): Promise<PlaylistSummary>
   playClip(request: PlaybackRequest): Promise<void>
   stop(): Promise<void>
+  /** Releases connections/devices held by this provider. Safe to call more than once. */
+  dispose(): void
   on<K extends keyof MusicProviderEventMap>(event: K, handler: MusicProviderEventMap[K]): void
   off<K extends keyof MusicProviderEventMap>(event: K, handler: MusicProviderEventMap[K]): void
 }

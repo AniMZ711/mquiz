@@ -90,6 +90,8 @@ export class FakeMusicProvider implements MusicProvider {
     for (const handler of this.listeners.playbackStopped) handler()
   }
 
+  dispose(): void {}
+
   on<K extends keyof MusicProviderEventMap>(event: K, handler: MusicProviderEventMap[K]): void {
     this.listeners[event].add(handler as never)
   }

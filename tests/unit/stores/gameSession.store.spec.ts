@@ -20,6 +20,7 @@ function fakeMusicProvider(): MusicProvider {
     loadPlaylist: vi.fn(),
     playClip: vi.fn().mockResolvedValue(undefined),
     stop: vi.fn().mockResolvedValue(undefined),
+    dispose: vi.fn(),
     on: vi.fn(),
     off: vi.fn(),
   }
@@ -64,6 +65,19 @@ describe('gameSession store', () => {
       totalRounds: 3,
       revealTiming: 'anytime',
     })
+  })
+
+  it('disposes the previous provider when a new one is configured', () => {
+    const store = useGameSessionStore()
+    const first = fakeMusicProvider()
+    const second = fakeMusicProvider()
+
+    store.configureProvider(first)
+    store.configureProvider(second)
+    store.configureProvider(second)
+
+    expect(first.dispose).toHaveBeenCalledTimes(1)
+    expect(second.dispose).not.toHaveBeenCalled()
   })
 
   it('throws a clear error if startSession is called before configureProvider', () => {

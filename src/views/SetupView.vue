@@ -1,0 +1,201 @@
+<script setup lang="ts">
+import { ref } from 'vue'
+import { useRouter } from 'vue-router'
+import { useSettingsStore } from '@/stores/settings.store'
+import { useGameSessionStore } from '@/stores/gameSession.store'
+import { useSpotifyAuthStore } from '@/stores/spotifyAuth.store'
+import { ValidationError } from '@/domain/game/model/commands'
+import { PlaylistInputError, parsePlaylistReference } from '@/domain/settings/playlist-input'
+import { FakeMusicProvider } from '@examples/fake-music-provider/FakeMusicProvider'
+import { createSpotifyProvider } from '@/infrastructure/spotify/SpotifyProvider'
+import type { MusicProvider } from '@/domain/music-provider/MusicProvider'
+import ComicPanel from '@/components/shared/ComicPanel.vue'
+import ComicButton from '@/components/shared/ComicButton.vue'
+import PlaylistInput from '@/components/setup/PlaylistInput.vue'
+import DifficultyPicker from '@/components/setup/DifficultyPicker.vue'
+import RoundCountPicker from '@/components/setup/RoundCountPicker.vue'
+import RevealTimingPicker from '@/components/setup/RevealTimingPicker.vue'
+import SetupSummaryCard from '@/components/setup/SetupSummaryCard.vue'
+import SpotifyLoginButton from '@/components/setup/SpotifyLoginButton.vue'
+
+const router = useRouter()
+const settings = useSettingsStore()
+const gameSession = useGameSessionStore()
+const spotifyAuth = useSpotifyAuthStore()
+
+const error = ref<string | null>(null)
+const starting = ref(false)
+
+const canStart = (): boolean => settings.form.providerId === 'demo' || spotifyAuth.isAuthenticated
+
+async function start(): Promise<void> {
+  error.value = null
+  starting.value = true
+  try {
+    let provider: MusicProvider
+    let playlistRef: string
+
+    if (settings.form.providerId === 'spotify') {
+      if (!spotifyAuth.client) throw new Error('Spotify ist nicht konfiguriert')
+      provider = createSpotifyProvider(spotifyAuth.client)
+      playlistRef = parsePlaylistReference(settings.form.playlistId)
+    } else {
+      provider = new FakeMusicProvider()
+      playlistRef = 'demo'
+    }
+
+    await provider.authenticate()
+    if (!provider.isAuthenticated()) {
+      // Spotify redirected to its login page — nothing more to do on this page.
+      return
+    }
+
+    const playlist = await provider.loadPlaylist(playlistRef)
+
+    gameSession.configureProvider(provider)
+    gameSession.startSession({
+      playlist: { ...playlist, name: settings.form.playlistName || playlist.name },
+      difficulty: settings.form.difficulty,
+      totalRounds: settings.form.totalRounds,
+      revealTiming: settings.form.revealTiming,
+    })
+    settings.persist()
+    await router.push({ name: 'play' })
+  } catch (e) {
+    if (e instanceof ValidationError || e instanceof PlaylistInputError) {
+      error.value = e.message
+    } else {
+      error.value = 'Start fehlgeschlagen. Bitte erneut versuchen.'
+    }
+  } finally {
+    starting.value = false
+  }
+}
+</script>
+
+<template>
+  <main class="setup-view">
+    <h1 class="setup-view__title">MQuiz</h1>
+    <ComicPanel>
+      <template #title>Neue Runde</template>
+
+      <div class="setup-view__form">
+        <fieldset class="setup-view__provider">
+          <legend>Musikquelle</legend>
+          <div class="setup-view__provider-options">
+            <button
+              type="button"
+              class="setup-view__provider-option"
+              :class="{
+                'setup-view__provider-option--active': settings.form.providerId === 'demo',
+              }"
+              @click="settings.form.providerId = 'demo'"
+            >
+              Demo
+            </button>
+            <button
+              type="button"
+              class="setup-view__provider-option"
+              :class="{
+                'setup-view__provider-option--active': settings.form.providerId === 'spotify',
+              }"
+              @click="settings.form.providerId = 'spotify'"
+            >
+              Spotify
+            </button>
+          </div>
+        </fieldset>
+
+        <PlaylistInput
+          v-if="settings.form.providerId === 'spotify'"
+          v-model="settings.form.playlistId"
+          label="Spotify-Playlist (Link oder ID)"
+          placeholder="https://open.spotify.com/playlist/..."
+        />
+        <PlaylistInput
+          v-else
+          v-model="settings.form.playlistName"
+          label="Session-Name"
+          placeholder="Demo-Playlist"
+        />
+
+        <SpotifyLoginButton v-if="settings.form.providerId === 'spotify'" />
+
+        <DifficultyPicker v-model="settings.form.difficulty" />
+        <RoundCountPicker v-model="settings.form.totalRounds" />
+        <RevealTimingPicker v-model="settings.form.revealTiming" />
+      </div>
+
+      <SetupSummaryCard
+        class="setup-view__summary"
+        :playlist-name="settings.form.playlistName || 'Demo-Playlist'"
+        :difficulty="settings.form.difficulty"
+        :total-rounds="settings.form.totalRounds"
+        :reveal-timing="settings.form.revealTiming"
+      />
+
+      <p v-if="error" class="setup-view__error" role="alert">{{ error }}</p>
+
+      <ComicButton variant="accent" :disabled="starting || !canStart()" @click="start">
+        {{ starting ? 'Starte …' : 'Spiel starten' }}
+      </ComicButton>
+    </ComicPanel>
+  </main>
+</template>
+
+<style scoped>
+.setup-view__provider {
+  border: none;
+  padding: 0;
+  margin: 0;
+}
+
+.setup-view__provider-options {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.setup-view__provider-option {
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-paper);
+  border: var(--border-width-thin) solid var(--color-ink);
+  border-radius: var(--border-radius);
+  cursor: pointer;
+  font-family: var(--font-body);
+}
+
+.setup-view__provider-option--active {
+  background: var(--color-accent);
+  border-width: var(--border-width);
+}
+
+.setup-view {
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.setup-view__title {
+  font-size: 3rem;
+  text-align: center;
+}
+
+.setup-view__form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin-bottom: var(--space-4);
+}
+
+.setup-view__summary {
+  margin: var(--space-3) 0;
+}
+
+.setup-view__error {
+  color: var(--color-danger);
+  font-weight: bold;
+}
+</style>

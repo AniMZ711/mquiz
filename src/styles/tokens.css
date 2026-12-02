@@ -1,0 +1,23 @@
+:root {
+  --color-ink: #000000;
+  --color-paper: #ffffff;
+  --color-paper-muted: #f2f2f2;
+  --color-accent: #ffe600;
+  --color-danger: #ff3b30;
+
+  --border-width: 4px;
+  --border-width-thin: 2px;
+  --border-radius: 0px;
+
+  --shadow-flat: 6px 6px 0 var(--color-ink);
+  --shadow-flat-sm: 3px 3px 0 var(--color-ink);
+
+  --font-display: 'Bangers', 'Impact', sans-serif;
+  --font-body: 'Archivo Black', Arial, sans-serif;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 16px;
+  --space-4: 32px;
+  --space-5: 48px;
+}

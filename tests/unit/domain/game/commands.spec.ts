@@ -1,0 +1,141 @@
+import { describe, expect, it } from 'vitest'
+import {
+  endSession,
+  recordSongPlayed,
+  startSession,
+  stopPlayback,
+  stopSession,
+  toggleReveal,
+  ValidationError,
+} from '@/domain/game/model/commands'
+
+describe('startSession', () => {
+  const validInput = {
+    playlistId: 'p1',
+    playlistName: 'Party Mix',
+    difficulty: 'medium',
+    totalRounds: 10,
+    availableTrackCount: 20,
+    revealTiming: 'anytime',
+  }
+
+  it('builds a SessionStarted event for valid input', () => {
+    expect(startSession(validInput)).toEqual({
+      type: 'SessionStarted',
+      payload: {
+        playlistId: 'p1',
+        playlistName: 'Party Mix',
+        difficulty: 'medium',
+        totalRounds: 10,
+        revealTiming: 'anytime',
+      },
+    })
+  })
+
+  it('builds a SessionStarted event for end-only revealTiming', () => {
+    expect(startSession({ ...validInput, revealTiming: 'end-only' })).toEqual({
+      type: 'SessionStarted',
+      payload: {
+        playlistId: 'p1',
+        playlistName: 'Party Mix',
+        difficulty: 'medium',
+        totalRounds: 10,
+        revealTiming: 'end-only',
+      },
+    })
+  })
+
+  it('rejects an unknown revealTiming', () => {
+    expect(() => startSession({ ...validInput, revealTiming: 'whenever' })).toThrow(ValidationError)
+  })
+
+  it('rejects a blank playlist id', () => {
+    expect(() => startSession({ ...validInput, playlistId: '  ' })).toThrow(ValidationError)
+  })
+
+  it('rejects an unknown difficulty', () => {
+    expect(() => startSession({ ...validInput, difficulty: 'nightmare' })).toThrow(ValidationError)
+  })
+
+  it('rejects a non-positive round count', () => {
+    expect(() => startSession({ ...validInput, totalRounds: 0 })).toThrow(ValidationError)
+    expect(() => startSession({ ...validInput, totalRounds: -1 })).toThrow(ValidationError)
+  })
+
+  it('rejects a non-integer round count', () => {
+    expect(() => startSession({ ...validInput, totalRounds: 2.5 })).toThrow(ValidationError)
+  })
+
+  it('rejects a round count exceeding the playlist size', () => {
+    expect(() => startSession({ ...validInput, totalRounds: 30, availableTrackCount: 20 })).toThrow(
+      ValidationError,
+    )
+  })
+})
+
+describe('recordSongPlayed', () => {
+  const validInput = {
+    round: 1,
+    trackId: 't1',
+    title: 'Song',
+    artist: 'Artist',
+    startMs: 0,
+    durationMs: 8000,
+  }
+
+  it('builds a SongPlayed event for valid input', () => {
+    expect(recordSongPlayed(validInput)).toEqual({ type: 'SongPlayed', payload: validInput })
+  })
+
+  it('rejects a non-positive round', () => {
+    expect(() => recordSongPlayed({ ...validInput, round: 0 })).toThrow(ValidationError)
+  })
+
+  it('rejects a blank trackId', () => {
+    expect(() => recordSongPlayed({ ...validInput, trackId: '' })).toThrow(ValidationError)
+  })
+
+  it('rejects a negative startMs', () => {
+    expect(() => recordSongPlayed({ ...validInput, startMs: -1 })).toThrow(ValidationError)
+  })
+
+  it('rejects a non-positive durationMs', () => {
+    expect(() => recordSongPlayed({ ...validInput, durationMs: 0 })).toThrow(ValidationError)
+  })
+})
+
+describe('stopPlayback', () => {
+  it('builds a SongPlaybackStopped event', () => {
+    expect(stopPlayback(3)).toEqual({ type: 'SongPlaybackStopped', payload: { round: 3 } })
+  })
+
+  it('rejects a non-positive round', () => {
+    expect(() => stopPlayback(0)).toThrow(ValidationError)
+  })
+})
+
+describe('toggleReveal', () => {
+  it('builds a RevealToggled event', () => {
+    expect(toggleReveal(true)).toEqual({ type: 'RevealToggled', payload: { revealed: true } })
+    expect(toggleReveal(false)).toEqual({ type: 'RevealToggled', payload: { revealed: false } })
+  })
+})
+
+describe('stopSession', () => {
+  it('builds a SessionStopped event', () => {
+    expect(stopSession(5, 'host-stop')).toEqual({
+      type: 'SessionStopped',
+      payload: { atRound: 5, reason: 'host-stop' },
+    })
+  })
+
+  it('rejects a negative round', () => {
+    expect(() => stopSession(-1, 'host-stop')).toThrow(ValidationError)
+  })
+})
+
+describe('endSession', () => {
+  it('builds a SessionEnded event', () => {
+    expect(endSession()).toEqual({ type: 'SessionEnded', payload: {} })
+  })
+})

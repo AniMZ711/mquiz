@@ -1,10 +1,11 @@
 :root {
-  --color-ink: #000000;
-  --color-paper: #ffffff;
-  --color-paper-muted: #f2f2f2;
+  --color-ink: #ffffff;
+  --color-paper: #000000;
+  --color-paper-muted: #1a1a1a;
   --color-accent: #ffe600;
   --color-danger: #ff3b30;
-  --color-halftone: #d9d9d9;
+  --color-halftone: #262626;
+  --color-on-accent: #000000;
 
   --border-width: 4px;
   --border-width-thin: 2px;
@@ -13,8 +14,8 @@
   --shadow-flat: 6px 6px 0 var(--color-ink);
   --shadow-flat-sm: 3px 3px 0 var(--color-ink);
 
-  --font-display: 'Bangers', 'Impact', sans-serif;
-  --font-body: 'Archivo Black', Arial, sans-serif;
+  --font-display: 'Strichpunkt Sans', Arial, sans-serif;
+  --font-body: 'Strichpunkt Sans', Arial, sans-serif;
 
   --space-1: 4px;
   --space-2: 8px;

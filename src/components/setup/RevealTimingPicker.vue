@@ -60,6 +60,7 @@ defineEmits<{ 'update:modelValue': [RevealTiming] }>()
 
 .reveal-timing-picker__option--active {
   background: var(--color-accent);
+  color: var(--color-on-accent);
   border-width: var(--border-width);
 }
 

@@ -21,5 +21,6 @@ withDefaults(defineProps<{ variant?: 'default' | 'accent' }>(), { variant: 'defa
 
 .comic-badge--accent {
   background: var(--color-accent);
+  color: var(--color-on-accent);
 }
 </style>

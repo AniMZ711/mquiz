@@ -66,6 +66,7 @@ defineEmits<{ 'update:modelValue': [Difficulty] }>()
 
 .difficulty-picker__option--active {
   background: var(--color-accent);
+  color: var(--color-on-accent);
   border-width: var(--border-width);
 }
 

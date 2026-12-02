@@ -242,6 +242,7 @@ function onKeydown(event: KeyboardEvent): void {
   font-size: 2.25rem;
   line-height: 1;
   background: var(--color-accent);
+  color: var(--color-on-accent);
   border: var(--border-width) solid var(--color-ink);
   padding: 0 var(--space-2);
   transform: rotate(-3deg);

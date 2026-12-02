@@ -85,6 +85,7 @@ defineEmits<{ play: [] }>()
 
 .played-song-row--playing .played-song-row__content {
   background: var(--color-accent);
+  color: var(--color-on-accent);
   font-weight: bold;
 }
 

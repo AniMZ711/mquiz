@@ -189,6 +189,10 @@ function providerErrorMessage(e: MusicProviderError): string {
         {{ starting ? 'Starte …' : 'Neues Spiel starten' }}
       </ComicButton>
     </ComicPanel>
+
+    <RouterLink :to="{ name: 'legal' }" class="setup-view__legal"
+      >Rechtliches & Datenschutz</RouterLink
+    >
   </main>
 </template>
 
@@ -215,6 +219,7 @@ function providerErrorMessage(e: MusicProviderError): string {
 
 .setup-view__provider-option--active {
   background: var(--color-accent);
+  color: var(--color-on-accent);
   border-width: var(--border-width);
 }
 
@@ -232,6 +237,7 @@ function providerErrorMessage(e: MusicProviderError): string {
   text-align: center;
   align-self: center;
   background: var(--color-accent);
+  color: var(--color-on-accent);
   border: var(--border-width) solid var(--color-ink);
   box-shadow: var(--shadow-flat);
   padding: 0 var(--space-3);
@@ -251,10 +257,17 @@ function providerErrorMessage(e: MusicProviderError): string {
 
 .setup-view__resume {
   background: var(--color-accent);
+  color: var(--color-on-accent);
 }
 
 .setup-view__resume-meta {
   margin-top: 0;
+}
+
+.setup-view__legal {
+  align-self: center;
+  font-size: 0.875rem;
+  color: var(--color-ink);
 }
 
 .setup-view__error {

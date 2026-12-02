@@ -6,6 +6,7 @@ const router = createRouter({
     { path: '/', name: 'setup', component: () => import('@/views/SetupView.vue') },
     { path: '/play', name: 'play', component: () => import('@/views/PlayView.vue') },
     { path: '/summary', name: 'summary', component: () => import('@/views/SummaryView.vue') },
+    { path: '/rechtliches', name: 'legal', component: () => import('@/views/LegalView.vue') },
     {
       path: '/callback',
       name: 'spotify-callback',

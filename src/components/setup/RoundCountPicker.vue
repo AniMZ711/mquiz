@@ -62,6 +62,7 @@ defineEmits<{ 'update:modelValue': [number] }>()
 
 .round-count-picker__preset--active {
   background: var(--color-accent);
+  color: var(--color-on-accent);
   border-width: var(--border-width);
 }
 

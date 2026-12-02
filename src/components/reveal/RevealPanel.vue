@@ -60,6 +60,7 @@ watch(
 
 .reveal-panel--revealed .reveal-panel__hint {
   background: var(--color-accent);
+  color: var(--color-on-accent);
   border-style: solid;
 }
 

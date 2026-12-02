@@ -28,7 +28,7 @@ defineEmits<{ play: [] }>()
   justify-content: center;
   gap: var(--space-2);
   background: var(--color-accent);
-  color: var(--color-ink);
+  color: var(--color-on-accent);
   border: var(--border-width) solid var(--color-ink);
   border-radius: 50%;
   box-shadow: 10px 10px 0 var(--color-ink);
@@ -62,6 +62,7 @@ defineEmits<{ play: [] }>()
 
 .clip-play-button--playing:disabled {
   background: var(--color-accent);
+  color: var(--color-on-accent);
   opacity: 1;
 }
 

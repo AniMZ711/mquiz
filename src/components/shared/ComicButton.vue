@@ -71,6 +71,7 @@ defineEmits<{ click: [MouseEvent] }>()
 
 .comic-button--accent {
   background: var(--color-accent);
+  color: var(--color-on-accent);
 }
 
 .comic-button--danger {

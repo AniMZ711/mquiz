@@ -1,5 +1,6 @@
 import { isDifficulty } from '../../settings/difficulty'
 import { isRevealTiming } from '../../settings/revealTiming'
+import { DEFAULT_CLIP_START, isClipStart } from '../../settings/clipStart'
 import type { TrackSummary } from '../../music-provider/MusicProvider'
 import type { ClipReplayMode, GameEventInput } from './events'
 import type { SessionConfig, SessionStopReason } from './types'
@@ -13,6 +14,8 @@ export interface StartSessionInput {
   totalRounds: number
   availableTrackCount: number
   revealTiming: string
+  /** Defaults to 'random'. */
+  clipStart?: string
 }
 
 export function startSession(input: StartSessionInput): GameEventInput {
@@ -24,6 +27,10 @@ export function startSession(input: StartSessionInput): GameEventInput {
   }
   if (!isRevealTiming(input.revealTiming)) {
     throw new ValidationError(`unknown revealTiming: ${input.revealTiming}`)
+  }
+  const clipStart = input.clipStart ?? DEFAULT_CLIP_START
+  if (!isClipStart(clipStart)) {
+    throw new ValidationError(`unknown clipStart: ${clipStart}`)
   }
   if (!Number.isInteger(input.totalRounds) || input.totalRounds <= 0) {
     throw new ValidationError('totalRounds must be a positive integer')
@@ -40,6 +47,7 @@ export function startSession(input: StartSessionInput): GameEventInput {
     difficulty: input.difficulty,
     totalRounds: input.totalRounds,
     revealTiming: input.revealTiming,
+    clipStart,
   }
   return { type: 'SessionStarted', payload: config }
 }

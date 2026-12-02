@@ -1,8 +1,9 @@
 import type { Difficulty } from '../../settings/difficulty'
 import type { RevealTiming } from '../../settings/revealTiming'
+import type { ClipStart } from '../../settings/clipStart'
 import type { TrackSummary } from '../../music-provider/MusicProvider'
 
-export type { Difficulty, RevealTiming }
+export type { ClipStart, Difficulty, RevealTiming }
 
 export interface SessionConfig {
   playlistId: string
@@ -10,6 +11,7 @@ export interface SessionConfig {
   difficulty: Difficulty
   totalRounds: number
   revealTiming: RevealTiming
+  clipStart: ClipStart
 }
 
 export interface PlayedSongRecord {

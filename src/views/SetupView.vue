@@ -16,6 +16,7 @@ import PlaylistInput from '@/components/setup/PlaylistInput.vue'
 import DifficultyPicker from '@/components/setup/DifficultyPicker.vue'
 import RoundCountPicker from '@/components/setup/RoundCountPicker.vue'
 import RevealTimingPicker from '@/components/setup/RevealTimingPicker.vue'
+import ClipStartPicker from '@/components/setup/ClipStartPicker.vue'
 import SetupSummaryCard from '@/components/setup/SetupSummaryCard.vue'
 import SpotifyLoginButton from '@/components/setup/SpotifyLoginButton.vue'
 
@@ -65,6 +66,7 @@ async function start(): Promise<void> {
       difficulty: settings.form.difficulty,
       totalRounds: settings.form.totalRounds,
       revealTiming: settings.form.revealTiming,
+      clipStart: settings.form.clipStart,
     })
     settings.persist()
     await router.push({ name: 'play' })
@@ -168,6 +170,7 @@ function providerErrorMessage(e: MusicProviderError): string {
 
         <DifficultyPicker v-model="settings.form.difficulty" />
         <RoundCountPicker v-model="settings.form.totalRounds" />
+        <ClipStartPicker v-model="settings.form.clipStart" />
         <RevealTimingPicker v-model="settings.form.revealTiming" />
       </div>
 
@@ -177,6 +180,7 @@ function providerErrorMessage(e: MusicProviderError): string {
         :difficulty="settings.form.difficulty"
         :total-rounds="settings.form.totalRounds"
         :reveal-timing="settings.form.revealTiming"
+        :clip-start="settings.form.clipStart"
       />
 
       <p v-if="error" class="setup-view__error" role="alert">{{ error }}</p>

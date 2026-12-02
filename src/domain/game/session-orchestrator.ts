@@ -1,6 +1,7 @@
 import type { MusicProvider, TrackSummary } from '../music-provider/MusicProvider'
 import { recordSongPlayed, replayClip, stopPlayback } from './model/commands'
 import type { GameEventInput } from './model/events'
+import type { ClipStart } from './model/types'
 import { otherStartMs, pickNextTrack, randomStartMs, type Rng } from './track-selection'
 
 /** Opaque handle — real code gets a NodeJS/browser Timeout, tests can hand back anything. */
@@ -52,11 +53,18 @@ export class GameSessionOrchestrator {
     return this.remainingTracks.length > 0
   }
 
-  async playNextRound(round: number, clipDurationMs: number): Promise<void> {
+  async playNextRound(
+    round: number,
+    clipDurationMs: number,
+    clipStart: ClipStart = 'random',
+  ): Promise<void> {
     const { track, rest } = pickNextTrack(this.remainingTracks, this.rng)
     this.remainingTracks = rest
 
-    const startMs = randomStartMs(track.durationMs, clipDurationMs, this.clipBufferMs, this.rng)
+    const startMs =
+      clipStart === 'beginning'
+        ? 0
+        : randomStartMs(track.durationMs, clipDurationMs, this.clipBufferMs, this.rng)
 
     await this.startClip(
       round,

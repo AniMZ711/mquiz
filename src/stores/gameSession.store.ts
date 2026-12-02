@@ -10,7 +10,12 @@ import {
   type GameEventInput,
 } from '@/domain/game/model/events'
 import * as selectors from '@/domain/game/model/selectors'
-import type { Difficulty, RevealTiming, SessionStopReason } from '@/domain/game/model/types'
+import type {
+  ClipStart,
+  Difficulty,
+  RevealTiming,
+  SessionStopReason,
+} from '@/domain/game/model/types'
 import { GameSessionOrchestrator } from '@/domain/game/session-orchestrator'
 import type {
   MusicProvider,
@@ -42,6 +47,8 @@ export interface StartSessionOptions {
   difficulty: Difficulty
   totalRounds: number
   revealTiming: RevealTiming
+  /** Defaults to 'random'. */
+  clipStart?: ClipStart
 }
 
 export const useGameSessionStore = defineStore('gameSession', () => {
@@ -208,6 +215,7 @@ export const useGameSessionStore = defineStore('gameSession', () => {
       totalRounds: options.totalRounds,
       availableTrackCount: options.playlist.tracks.length,
       revealTiming: options.revealTiming,
+      clipStart: options.clipStart,
     })
     const orchestratorInstance = requireOrchestrator()
     const poolEvent = commands.loadTrackPool(provider.value?.id ?? '', options.playlist.tracks)
@@ -220,7 +228,11 @@ export const useGameSessionStore = defineStore('gameSession', () => {
   async function playNextRound(): Promise<void> {
     const duration = clipDurationMs()
     await ensureProviderReady()
-    await requireOrchestrator().playNextRound(state.value.playedSongs.length + 1, duration)
+    await requireOrchestrator().playNextRound(
+      state.value.playedSongs.length + 1,
+      duration,
+      state.value.config?.clipStart,
+    )
   }
 
   /** Plays the current round's song again from the same spot. */

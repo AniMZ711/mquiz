@@ -1,3 +1,4 @@
+import { DEFAULT_CLIP_START } from '../../settings/clipStart'
 import type { GameEvent } from './events'
 import type { GameSessionState } from './types'
 
@@ -17,7 +18,12 @@ export function initialState(): GameSessionState {
 export function reduce(state: GameSessionState, event: GameEvent): GameSessionState {
   switch (event.type) {
     case 'SessionStarted':
-      return { ...initialState(), status: 'active', config: { ...event.payload } }
+      return {
+        ...initialState(),
+        status: 'active',
+        // Sessions logged before the setting existed always used random starts.
+        config: { ...event.payload, clipStart: event.payload.clipStart ?? DEFAULT_CLIP_START },
+      }
 
     case 'TrackPoolLoaded':
       return {

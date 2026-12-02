@@ -31,6 +31,7 @@ function started(totalRounds: number, revealTiming: RevealTiming = 'anytime') {
       difficulty: 'medium',
       totalRounds,
       revealTiming,
+      clipStart: 'random',
     },
   })
 }

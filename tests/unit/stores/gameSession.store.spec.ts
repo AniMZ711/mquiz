@@ -64,7 +64,30 @@ describe('gameSession store', () => {
       difficulty: 'medium',
       totalRounds: 3,
       revealTiming: 'anytime',
+      clipStart: 'random',
     })
+  })
+
+  it('plays every round from the beginning when clipStart is "beginning"', async () => {
+    const store = useGameSessionStore()
+    const provider = fakeMusicProvider()
+    store.configureProvider(provider)
+    store.startSession({
+      playlist: playlist(5),
+      difficulty: 'medium',
+      totalRounds: 3,
+      revealTiming: 'anytime',
+      clipStart: 'beginning',
+    })
+
+    await store.playNextRound()
+    await store.stopClip()
+    await store.playNextRound()
+
+    for (const [request] of vi.mocked(provider.playClip).mock.calls) {
+      expect(request.startMs).toBe(0)
+    }
+    expect(store.state.playedSongs.every((song) => song.startMs === 0)).toBe(true)
   })
 
   it('disposes the previous provider when a new one is configured', () => {

@@ -87,6 +87,24 @@ describe('GameSessionOrchestrator', () => {
     expect(orchestrator.hasTracksRemaining()).toBe(false)
   })
 
+  it('starts at a random offset by default and at 0 for clipStart "beginning"', async () => {
+    const provider = fakeMusicProvider()
+    const orchestrator = new GameSessionOrchestrator({
+      provider,
+      emit: vi.fn(),
+      rng: () => 0.5,
+      ...fakeScheduler(),
+    })
+    orchestrator.setTrackPool([track('a', 180_000), track('b', 180_000)])
+
+    await orchestrator.playNextRound(1, 8_000)
+    await orchestrator.playNextRound(2, 8_000, 'beginning')
+
+    const [randomCall, beginningCall] = vi.mocked(provider.playClip).mock.calls
+    expect(randomCall[0].startMs).toBeGreaterThan(0)
+    expect(beginningCall[0].startMs).toBe(0)
+  })
+
   it('removes the played track from the pool so it cannot repeat', async () => {
     const provider = fakeMusicProvider()
     const scheduler = fakeScheduler()

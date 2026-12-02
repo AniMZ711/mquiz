@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { initialState, rebuild, reduce } from '@/domain/game/model/aggregate'
 import type { GameEvent, GameEventInput } from '@/domain/game/model/events'
+import type { SessionConfig } from '@/domain/game/model/types'
 
 let counter = 0
 function event(input: GameEventInput): GameEvent {
@@ -50,11 +51,25 @@ describe('game session aggregate', () => {
       difficulty: 'medium' as const,
       totalRounds: 10,
       revealTiming: 'anytime' as const,
+      clipStart: 'random' as const,
     }
     const state = reduce(initialState(), event({ type: 'SessionStarted', payload: config }))
 
     expect(state.status).toBe('active')
     expect(state.config).toEqual(config)
+  })
+
+  it('defaults clipStart to random for sessions logged before the setting existed', () => {
+    const legacyPayload = {
+      playlistId: 'p1',
+      playlistName: 'Old',
+      difficulty: 'easy',
+      totalRounds: 3,
+      revealTiming: 'anytime',
+    } as unknown as SessionConfig
+    const state = reduce(initialState(), event({ type: 'SessionStarted', payload: legacyPayload }))
+
+    expect(state.config?.clipStart).toBe('random')
   })
 
   it('appends played songs in order', () => {
@@ -68,6 +83,7 @@ describe('game session aggregate', () => {
           difficulty: 'easy',
           totalRounds: 5,
           revealTiming: 'anytime',
+          clipStart: 'random',
         },
       }),
     )
@@ -142,6 +158,7 @@ describe('game session aggregate', () => {
           difficulty: 'hard',
           totalRounds: 2,
           revealTiming: 'anytime',
+          clipStart: 'random',
         },
       }),
       event({

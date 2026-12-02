@@ -30,6 +30,7 @@ describe('startSession', () => {
         difficulty: 'medium',
         totalRounds: 10,
         revealTiming: 'anytime',
+        clipStart: 'random',
       },
     })
   })
@@ -43,8 +44,18 @@ describe('startSession', () => {
         difficulty: 'medium',
         totalRounds: 10,
         revealTiming: 'end-only',
+        clipStart: 'random',
       },
     })
+  })
+
+  it('stores clipStart "beginning" when chosen', () => {
+    const result = startSession({ ...validInput, clipStart: 'beginning' })
+    expect(result.type === 'SessionStarted' && result.payload.clipStart).toBe('beginning')
+  })
+
+  it('rejects an unknown clipStart', () => {
+    expect(() => startSession({ ...validInput, clipStart: 'middle' })).toThrow(ValidationError)
   })
 
   it('rejects an unknown revealTiming', () => {

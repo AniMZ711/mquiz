@@ -28,7 +28,9 @@ export interface SpotifyTrack {
 }
 
 export interface SpotifyPlaylistTrackItem {
-  track: SpotifyTrack | null
+  item?: SpotifyTrack | null
+  /** Pre-Feb-2026 field name. */
+  track?: SpotifyTrack | null
 }
 
 export interface SpotifyPaginatedTracksResponse {

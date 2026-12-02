@@ -4,7 +4,6 @@ import type { FetchLike, SpotifyPaginatedTracksResponse, SpotifyPlaylistMeta } f
 
 const API_BASE = 'https://api.spotify.com/v1'
 const PAGE_SIZE = 100
-const TRACK_FIELDS = 'items(track(id,name,duration_ms,is_local,artists(name))),next'
 
 export interface SpotifyApiClientDeps {
   getAccessToken: () => Promise<string>
@@ -32,13 +31,14 @@ export class SpotifyApiClient {
   private async loadAllTracks(playlistId: string): Promise<TrackSummary[]> {
     const tracks: TrackSummary[] = []
     let url: string | null =
-      `${API_BASE}/playlists/${playlistId}/tracks?limit=${PAGE_SIZE}&fields=${encodeURIComponent(TRACK_FIELDS)}`
+      `${API_BASE}/playlists/${playlistId}/items?limit=${PAGE_SIZE}`
 
     while (url) {
       const page: SpotifyPaginatedTracksResponse =
         await this.getJson<SpotifyPaginatedTracksResponse>(url)
       for (const item of page.items) {
-        const track = item.track
+        // Feb 2026 API renamed `track` → `item`; accept both for safety.
+        const track = item.item ?? item.track
         if (!track || track.is_local || !track.id) continue
         tracks.push({
           id: track.id,

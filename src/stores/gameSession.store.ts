@@ -52,6 +52,11 @@ export const useGameSessionStore = defineStore('gameSession', () => {
   const provider = shallowRef<MusicProvider | null>(null)
   /** False after a reload until the provider has been (re)connected inside a user gesture. */
   const providerReady = ref(false)
+  /** Round whose clip is being replayed from the summary screen (not part of the game log). */
+  const summaryPlayingRound = ref<number | null>(null)
+  let summaryStopHandle: ReturnType<typeof setTimeout> | null = null
+  /** Bumped on every summary play/stop so a slow, superseded play request can't win. */
+  let summaryPlayToken = 0
 
   function append(input: GameEventInput): GameEvent {
     const event = stampEvent(input, defaultEventStamper)
@@ -91,6 +96,79 @@ export const useGameSessionStore = defineStore('gameSession', () => {
     // A clip that was playing when the page unloaded has no auto-stop timer anymore.
     if (isClipPlaying.value) {
       append(commands.stopPlayback(currentRound.value))
+    }
+  }
+
+  /**
+   * Attaches a provider to a finished game restored from storage (page reload on the
+   * summary screen), so songs can be replayed there. Connects lazily on first play.
+   */
+  function attachProviderForSummary(musicProvider: MusicProvider): void {
+    if (state.value.status !== 'ended') throw new Error('no finished session to attach to')
+    if (state.value.providerId !== null && state.value.providerId !== musicProvider.id) {
+      throw new Error(`session was started with ${state.value.providerId}, got ${musicProvider.id}`)
+    }
+    if (provider.value && provider.value !== musicProvider) provider.value.dispose()
+    provider.value = musicProvider
+    providerReady.value = false
+  }
+
+  function clearSummaryStopTimer(): void {
+    if (summaryStopHandle !== null) {
+      clearTimeout(summaryStopHandle)
+      summaryStopHandle = null
+    }
+  }
+
+  /**
+   * Replays one round's clip (same offset and length as in the game) from the summary.
+   * Must be called from a click handler: Spotify's player needs a user gesture to connect.
+   */
+  async function playSummarySong(round: number): Promise<void> {
+    if (state.value.status !== 'ended') throw new Error('the game is not finished yet')
+    const song = state.value.playedSongs.find((played) => played.round === round)
+    if (!song) throw new Error(`no song played in round ${round}`)
+    const track: TrackSummary = state.value.trackPool.find(
+      (candidate) => candidate.id === song.trackId,
+    ) ?? {
+      id: song.trackId,
+      title: song.title,
+      artist: song.artist,
+      durationMs: song.startMs + song.durationMs,
+    }
+
+    const token = ++summaryPlayToken
+    clearSummaryStopTimer()
+    summaryPlayingRound.value = round
+    try {
+      await ensureProviderReady()
+      await provider.value!.playClip({
+        track,
+        startMs: song.startMs,
+        durationMs: song.durationMs,
+      })
+    } catch (error) {
+      if (token === summaryPlayToken) summaryPlayingRound.value = null
+      throw error
+    }
+    if (token !== summaryPlayToken) return // another song was clicked meanwhile
+
+    summaryStopHandle = setTimeout(() => {
+      summaryStopHandle = null
+      if (token !== summaryPlayToken) return
+      summaryPlayingRound.value = null
+      void provider.value?.stop().catch(() => undefined)
+    }, song.durationMs)
+  }
+
+  /** Stops a summary replay. Never throws: used on navigation and restart. */
+  async function stopSummarySong(): Promise<void> {
+    summaryPlayToken += 1
+    clearSummaryStopTimer()
+    const wasPlaying = summaryPlayingRound.value !== null
+    summaryPlayingRound.value = null
+    if (wasPlaying && providerReady.value) {
+      await provider.value?.stop().catch(() => undefined)
     }
   }
 
@@ -193,6 +271,7 @@ export const useGameSessionStore = defineStore('gameSession', () => {
   }
 
   function reset(): void {
+    void stopSummarySong()
     log.value = emptyLog()
   }
 
@@ -208,6 +287,7 @@ export const useGameSessionStore = defineStore('gameSession', () => {
   const canReplay = computed(() => selectors.canReplay(events.value))
   const currentClip = computed(() => selectors.currentClip(events.value))
   const hasProvider = computed(() => orchestrator.value !== null)
+  const hasAnyProvider = computed(() => provider.value !== null)
 
   return {
     events,
@@ -222,7 +302,12 @@ export const useGameSessionStore = defineStore('gameSession', () => {
     canReplay,
     currentClip,
     hasProvider,
+    hasAnyProvider,
+    summaryPlayingRound,
     configureProvider,
+    attachProviderForSummary,
+    playSummarySong,
+    stopSummarySong,
     restoreProvider,
     startSession,
     playNextRound,

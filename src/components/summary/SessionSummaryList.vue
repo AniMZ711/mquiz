@@ -2,7 +2,10 @@
 import type { VisiblePlayedSong } from '@/domain/game/model/types'
 import PlayedSongRow from '@/components/reveal/PlayedSongRow.vue'
 
-defineProps<{ songs: VisiblePlayedSong[] }>()
+withDefaults(defineProps<{ songs: VisiblePlayedSong[]; playingRound?: number | null }>(), {
+  playingRound: null,
+})
+defineEmits<{ play: [round: number] }>()
 </script>
 
 <template>
@@ -13,6 +16,9 @@ defineProps<{ songs: VisiblePlayedSong[] }>()
       :round="song.round"
       :title="song.title"
       :artist="song.artist"
+      playable
+      :playing="song.round === playingRound"
+      @play="$emit('play', song.round)"
     />
   </ul>
 </template>

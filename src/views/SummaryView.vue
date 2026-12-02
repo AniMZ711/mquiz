@@ -1,22 +1,59 @@
 <script setup lang="ts">
-import { onMounted } from 'vue'
+import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useGameSessionStore } from '@/stores/gameSession.store'
+import { useSpotifyAuthStore } from '@/stores/spotifyAuth.store'
+import { createMusicProvider } from '@/infrastructure/createMusicProvider'
+import { MusicProviderError } from '@/domain/music-provider/MusicProvider'
 import ComicPanel from '@/components/shared/ComicPanel.vue'
 import SessionSummaryList from '@/components/summary/SessionSummaryList.vue'
 import RestartButton from '@/components/summary/RestartButton.vue'
 
 const router = useRouter()
 const gameSession = useGameSessionStore()
+const spotifyAuth = useSpotifyAuthStore()
+const playError = ref<string | null>(null)
 
 onMounted(() => {
   if (gameSession.state.status !== 'ended') {
     void router.replace({ name: gameSession.isSessionActive ? 'play' : 'setup' })
+    return
+  }
+  if (!gameSession.hasAnyProvider) {
+    // Page was reloaded on the summary: re-create the provider so songs can be replayed.
+    try {
+      gameSession.attachProviderForSummary(
+        createMusicProvider(gameSession.state.providerId ?? 'fake', spotifyAuth.client),
+      )
+    } catch {
+      playError.value = 'Abspielen ist nach dem Neuladen nicht möglich.'
+    }
   }
 })
 
+onBeforeUnmount(() => {
+  void gameSession.stopSummarySong()
+})
+
+async function toggleSong(round: number): Promise<void> {
+  playError.value = null
+  if (gameSession.summaryPlayingRound === round) {
+    await gameSession.stopSummarySong()
+    return
+  }
+  try {
+    await gameSession.playSummarySong(round)
+  } catch (e) {
+    playError.value =
+      e instanceof MusicProviderError && e.code === 'AUTH_REQUIRED'
+        ? 'Spotify-Sitzung abgelaufen. Bitte neues Spiel starten und erneut anmelden.'
+        : 'Song konnte nicht abgespielt werden. Bitte erneut versuchen.'
+  }
+}
+
 /** The only place (besides starting from Setup) where a finished game is wiped. */
 async function restart(): Promise<void> {
+  await gameSession.stopSummarySong()
   gameSession.reset()
   await router.push({ name: 'setup' })
 }
@@ -31,10 +68,15 @@ async function restart(): Promise<void> {
         <template v-if="gameSession.state.stopReason === 'host-stop'">
           (vorzeitig beendet)
         </template>
-        — zur Kontrolle aufgedeckt:
+        — zur Kontrolle aufgedeckt. Song anklicken zum Nochmal-Hören:
       </p>
+      <p v-if="playError" class="summary-view__error" role="alert">{{ playError }}</p>
       <div class="summary-view__list">
-        <SessionSummaryList :songs="gameSession.visiblePlayedSongs" />
+        <SessionSummaryList
+          :songs="gameSession.visiblePlayedSongs"
+          :playing-round="gameSession.summaryPlayingRound"
+          @play="toggleSong"
+        />
       </div>
       <RestartButton class="summary-view__restart" @restart="restart" />
     </ComicPanel>
@@ -56,6 +98,12 @@ async function restart(): Promise<void> {
 }
 
 .summary-view__meta {
+  font-weight: bold;
+  margin-top: 0;
+}
+
+.summary-view__error {
+  color: var(--color-danger);
   font-weight: bold;
   margin-top: 0;
 }

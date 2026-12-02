@@ -327,4 +327,139 @@ describe('gameSession store', () => {
       expect(() => store.restoreProvider({ ...fakeMusicProvider(), id: 'spotify' })).toThrow()
     })
   })
+
+  describe('replaying songs from the summary', () => {
+    async function finishedGame(provider = fakeMusicProvider()) {
+      const store = useGameSessionStore()
+      store.configureProvider(provider)
+      store.startSession({
+        playlist: playlist(5),
+        difficulty: 'medium',
+        totalRounds: 2,
+        revealTiming: 'anytime',
+      })
+      await store.playNextRound()
+      await store.stopClip()
+      await store.playNextRound()
+      await store.stopClip()
+      store.endSession('rounds-exhausted')
+      vi.mocked(provider.playClip).mockClear()
+      vi.mocked(provider.stop).mockClear()
+      return { store, provider }
+    }
+
+    it("plays the chosen round's clip with its original offset and length", async () => {
+      const { store, provider } = await finishedGame()
+      const song = store.state.playedSongs[1]
+      const eventCount = store.events.length
+
+      await store.playSummarySong(2)
+
+      expect(provider.playClip).toHaveBeenCalledWith({
+        track: expect.objectContaining({ id: song.trackId }),
+        startMs: song.startMs,
+        durationMs: song.durationMs,
+      })
+      expect(store.summaryPlayingRound).toBe(2)
+      // summary playback never touches the finished game's log
+      expect(store.events.length).toBe(eventCount)
+    })
+
+    it('stops automatically after the clip length', async () => {
+      vi.useFakeTimers()
+      try {
+        const { store, provider } = await finishedGame()
+        const song = store.state.playedSongs[0]
+
+        await store.playSummarySong(1)
+        vi.advanceTimersByTime(song.durationMs)
+
+        expect(store.summaryPlayingRound).toBeNull()
+        expect(provider.stop).toHaveBeenCalledTimes(1)
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it('switching songs cancels the previous auto-stop', async () => {
+      vi.useFakeTimers()
+      try {
+        const { store, provider } = await finishedGame()
+        const first = store.state.playedSongs[0]
+
+        await store.playSummarySong(1)
+        vi.advanceTimersByTime(first.durationMs - 10)
+        await store.playSummarySong(2)
+        vi.advanceTimersByTime(20)
+
+        expect(store.summaryPlayingRound).toBe(2)
+        expect(provider.stop).not.toHaveBeenCalled()
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it('stopSummarySong stops playback and clears the playing round', async () => {
+      const { store, provider } = await finishedGame()
+      await store.playSummarySong(1)
+
+      await store.stopSummarySong()
+
+      expect(store.summaryPlayingRound).toBeNull()
+      expect(provider.stop).toHaveBeenCalledTimes(1)
+    })
+
+    it('clears the playing round and rethrows when playback fails', async () => {
+      const { store, provider } = await finishedGame()
+      vi.mocked(provider.playClip).mockRejectedValueOnce(new Error('boom'))
+
+      await expect(store.playSummarySong(1)).rejects.toThrow('boom')
+      expect(store.summaryPlayingRound).toBeNull()
+    })
+
+    it('ignores a slow play request that was superseded by another click', async () => {
+      const { store, provider } = await finishedGame()
+      let releaseFirst!: () => void
+      vi.mocked(provider.playClip).mockImplementationOnce(
+        () => new Promise<void>((resolve) => (releaseFirst = resolve)),
+      )
+
+      const first = store.playSummarySong(1)
+      await store.playSummarySong(2)
+      releaseFirst()
+      await first
+
+      expect(store.summaryPlayingRound).toBe(2)
+    })
+
+    it('refuses to replay while the game is still running', async () => {
+      const store = useGameSessionStore()
+      store.configureProvider(fakeMusicProvider())
+      store.startSession({
+        playlist: playlist(3),
+        difficulty: 'hard',
+        totalRounds: 3,
+        revealTiming: 'anytime',
+      })
+      await store.playNextRound()
+
+      await expect(store.playSummarySong(1)).rejects.toThrow()
+    })
+
+    it('works after a reload by attaching a fresh provider', async () => {
+      await finishedGame()
+      await nextTick() // flush the localStorage watcher
+
+      setActivePinia(createPinia())
+      const restored = useGameSessionStore()
+      expect(restored.hasAnyProvider).toBe(false)
+      const provider = fakeMusicProvider()
+      restored.attachProviderForSummary(provider)
+
+      await restored.playSummarySong(1)
+
+      expect(provider.authenticate).toHaveBeenCalledTimes(1)
+      expect(provider.playClip).toHaveBeenCalledTimes(1)
+    })
+  })
 })
